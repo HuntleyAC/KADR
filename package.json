@@ -12,7 +12,10 @@
     "test": "vitest run src",
     "test:rls": "vitest run tests/rls.test.ts",
     "db:types": "supabase gen types typescript --remote --schema public > src/lib/supabase/database.types.ts",
-    "db:push": "supabase db push --remote"
+    "db:push": "supabase db push --remote",
+    "test:smoke": "vitest run tests/smoke.test.ts",
+    "typecheck": "next typegen && tsc --noEmit",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run test:rls && npm run test:smoke"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
