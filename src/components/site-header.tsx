@@ -15,7 +15,8 @@ export async function SiteHeader() {
         {admin && <Link href="/admin">{t.header.admin}</Link>}
         {user ? (
           <>
-            <span className="text-zinc-500">{user.email}</span>
+            <Link href="/orders">{t.header.myOrders}</Link>
+            <span className="hidden text-zinc-500 sm:inline">{user.email}</span>
             <form action="/auth/signout" method="post">
               <button type="submit" className="underline-offset-4 hover:underline">
                 {t.header.logout}

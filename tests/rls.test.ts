@@ -6,44 +6,10 @@
  * (а заодно остатки прошлых прерванных прогонов).
  * Запуск: npm run test:rls
  */
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { admin, anon, png, testUsers, type TestUser } from "./helpers";
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
-const secretKey = process.env.SUPABASE_SECRET_KEY!;
-
-const noSession = { auth: { persistSession: false, autoRefreshToken: false } };
-const admin = createClient(url, secretKey, noSession);
-const anon = createClient(url, publishableKey, noSession);
-
-type TestUser = { id: string; email: string; db: SupabaseClient };
-const runId = randomUUID().slice(0, 8);
-const created: { users: string[] } = { users: [] };
-
-async function makeUser(label: string): Promise<TestUser> {
-  const email = `rls-test-${runId}-${label}@example.com`;
-  const password = `${randomUUID()}Aa1!`;
-  const { data, error } = await admin.auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true,
-  });
-  if (error) throw error;
-  created.users.push(data.user.id);
-
-  const db = createClient(url, publishableKey, noSession);
-  const { error: signInError } = await db.auth.signInWithPassword({ email, password });
-  if (signInError) throw signInError;
-  return { id: data.user.id, email, db };
-}
-
-// Небольшая картинка PNG 1×1 для проверки загрузки.
-const png = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
-  "base64",
-);
+const users = testUsers("rls-test");
 
 let A: TestUser;
 let B: TestUser;
@@ -52,12 +18,9 @@ let heroA: string;
 let photoPathA: string;
 
 beforeAll(async () => {
-  for (const v of ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY"]) {
-    if (!process.env[v]) throw new Error(`Для тестов RLS нужна переменная ${v} в .env.local`);
-  }
-  await cleanupStale();
-  A = await makeUser("a");
-  B = await makeUser("b");
+  await users.cleanupStale();
+  A = await users.make("a");
+  B = await users.make("b");
 
   // Клиент A создаёт черновик, героя и загружает фото — всё штатно.
   const order = await A.db.from("orders").insert({ occasion: "birthday" }).select().single();
@@ -84,43 +47,8 @@ beforeAll(async () => {
   if (photo.error) throw photo.error;
 });
 
-// Уборка секретным ключом: файлы → оплаты → заказы (герои и фото удалятся каскадом) → пользователи.
-async function cleanup(userIds: string[]) {
-  if (!userIds.length) return;
-  for (const id of userIds) {
-    const { data: folders } = await admin.storage.from("hero-photos").list(id);
-    for (const folder of folders ?? []) {
-      const { data: files } = await admin.storage.from("hero-photos").list(`${id}/${folder.name}`);
-      const paths = (files ?? []).map((f) => `${id}/${folder.name}/${f.name}`);
-      if (paths.length) await admin.storage.from("hero-photos").remove(paths);
-    }
-  }
-  const orders = await admin.from("orders").select("id").in("user_id", userIds);
-  if (orders.error) throw orders.error;
-  const orderIds = orders.data.map((o) => o.id);
-  if (orderIds.length) {
-    await admin.from("payments").delete().in("order_id", orderIds);
-    const del = await admin.from("orders").delete().in("id", orderIds);
-    if (del.error) throw del.error;
-  }
-  for (const id of userIds) {
-    const { error } = await admin.auth.admin.deleteUser(id);
-    if (error) throw error;
-  }
-}
-
-// Остатки прерванных прогонов: пользователи rls-test-…@example.com.
-async function cleanupStale() {
-  const { data, error } = await admin.auth.admin.listUsers({ perPage: 1000 });
-  if (error) throw error;
-  const stale = data.users
-    .filter((u) => u.email?.startsWith("rls-test-") && u.email.endsWith("@example.com"))
-    .map((u) => u.id);
-  await cleanup(stale);
-}
-
 afterAll(async () => {
-  await cleanup(created.users);
+  await users.cleanup();
 });
 
 describe("штатная работа клиента", () => {

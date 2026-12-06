@@ -160,6 +160,26 @@ describe("гость", () => {
     expect(r.html).toContain("Получить ссылку");
   });
 
+  it("видит цены на главной", async () => {
+    const r = await get("/");
+    expect(r.html).toMatch(/22\s500 ₸/);
+    expect(r.html).toContain("Создать ролик");
+  });
+
+  it("видит политику конфиденциальности", async () => {
+    const r = await get("/privacy");
+    expect(r.status).toBe(200);
+    expect(r.html).toContain("Политика конфиденциальности");
+  });
+
+  it("из мастера и списка заказов уходит на вход", async () => {
+    for (const path of ["/orders/new", "/orders"]) {
+      const r = await get(path);
+      expect(r.status, path).toBe(307);
+      expect(r.location, path).toContain(`/login?next=${encodeURIComponent(path)}`);
+    }
+  });
+
   it("из админки уходит на вход", async () => {
     const r = await get("/admin");
     expect(r.status).toBe(307);
@@ -174,6 +194,21 @@ describe("клиент после входа", () => {
     expect(r.html).toContain(clientEmail);
     expect(r.html).toContain("Выйти");
     expect(r.html).not.toContain('href="/admin"');
+  });
+
+  it("открывает начало мастера и список заказов", async () => {
+    const start = await get("/orders/new", cookies.client);
+    expect(start.status).toBe(200);
+    expect(start.html).toContain("Начать");
+    const list = await get("/orders", cookies.client);
+    expect(list.status).toBe(200);
+    expect(list.html).toContain("Мои заказы");
+  });
+
+  it("чужой или несуществующий заказ — 404", async () => {
+    const r = await get("/orders/00000000-0000-0000-0000-000000000000", cookies.client);
+    expect(r.html).not.toContain("Заказ KADR-");
+    expect(r.html).toContain("NEXT_HTTP_ERROR_FALLBACK;404");
   });
 
   it("со страницы входа уходит на главную", async () => {

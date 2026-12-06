@@ -147,6 +147,7 @@ export type Database = {
           duration_sec: number | null
           final_video_path: string | null
           id: string
+          number: number
           occasion: Database["public"]["Enums"]["occasion"] | null
           occasion_other: string | null
           price_kzt: number | null
@@ -170,6 +171,7 @@ export type Database = {
           duration_sec?: number | null
           final_video_path?: string | null
           id?: string
+          number?: never
           occasion?: Database["public"]["Enums"]["occasion"] | null
           occasion_other?: string | null
           price_kzt?: number | null
@@ -192,6 +194,7 @@ export type Database = {
           duration_sec?: number | null
           final_video_path?: string | null
           id?: string
+          number?: never
           occasion?: Database["public"]["Enums"]["occasion"] | null
           occasion_other?: string | null
           price_kzt?: number | null
@@ -290,6 +293,7 @@ export type Database = {
       styles: {
         Row: {
           created_at: string
+          description: string
           id: string
           is_active: boolean
           name: string
@@ -300,6 +304,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           created_at?: string
+          description?: string
           id?: string
           is_active?: boolean
           name: string
@@ -309,6 +314,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          description?: string
           id?: string
           is_active?: boolean
           name?: string
@@ -323,7 +329,51 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      order_missing_fields: { Args: { p_order_id: string }; Returns: string[] }
+      order_transition_allowed: {
+        Args: {
+          p_from: Database["public"]["Enums"]["order_status"]
+          p_to: Database["public"]["Enums"]["order_status"]
+        }
+        Returns: boolean
+      }
+      transition_order: {
+        Args: {
+          p_actor: string
+          p_comment?: string
+          p_order_id: string
+          p_to: Database["public"]["Enums"]["order_status"]
+        }
+        Returns: {
+          consent_data_at: string | null
+          consent_showcase: boolean
+          contact_email: string | null
+          contact_handle: string | null
+          contact_messenger: Database["public"]["Enums"]["messenger"] | null
+          created_at: string
+          delivered_at: string | null
+          duration_sec: number | null
+          final_video_path: string | null
+          id: string
+          number: number
+          occasion: Database["public"]["Enums"]["occasion"] | null
+          occasion_other: string | null
+          price_kzt: number | null
+          status: Database["public"]["Enums"]["order_status"]
+          story: NonNullable<Json>
+          style_id: string | null
+          text_overlay: boolean
+          updated_at: string
+          user_id: string
+          voiceover: Database["public"]["Enums"]["voiceover"]
+        }
+        SetofOptions: {
+          from: "*"
+          to: "orders"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
     }
     Enums: {
       hero_role:

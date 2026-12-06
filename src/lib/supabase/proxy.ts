@@ -32,10 +32,11 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  // Без входа в админку — сразу HTTP-редирект на вход. Это удобство, а не защита:
-  // права админа всё равно проверяет requireAdmin() на самой странице.
+  // Без входа в админку и в заказы — сразу HTTP-редирект на вход. Это удобство,
+  // а не защита: доступ всё равно проверяют requireAdmin()/requireUser() и RLS.
   const path = request.nextUrl.pathname;
-  if (!user && (path === "/admin" || path.startsWith("/admin/"))) {
+  const needsLogin = ["/admin", "/orders"].some((p) => path === p || path.startsWith(`${p}/`));
+  if (!user && needsLogin) {
     const login = new URL("/login", request.url);
     login.searchParams.set("next", path + request.nextUrl.search);
     const redirect = NextResponse.redirect(login);

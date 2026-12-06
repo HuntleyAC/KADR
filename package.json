@@ -10,13 +10,14 @@
     "prepare": "git config core.hooksPath .githooks || true",
     "check:secrets": "scripts/check-secrets.sh --all",
     "test": "vitest run src",
-    "test:rls": "vitest run tests/rls.test.ts",
+    "test:rls": "vitest run tests/rls.test.ts tests/orders.test.ts",
     "db:types": "supabase gen types typescript --remote --schema public > src/lib/supabase/database.types.ts",
     "db:push": "supabase db push --remote",
     "test:smoke": "vitest run tests/smoke.test.ts",
     "typecheck": "next typegen && tsc --noEmit",
-    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run test:rls && npm run test:smoke",
-    "check:prod": "node --env-file=.env.local scripts/check-prod.mjs"
+    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run test:rls && npm run test:smoke && npm run test:e2e",
+    "check:prod": "node --env-file=.env.local scripts/check-prod.mjs",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -24,9 +25,11 @@
     "next": "16.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "server-only": "^0.0.1"
+    "server-only": "^0.0.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^22.20.7",
     "@types/react": "^19",
