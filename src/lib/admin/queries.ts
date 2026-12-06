@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/lib/auth/session";
 import { getHeroesWithPhotos } from "@/lib/orders/queries";
 import { readSettings } from "./settings";
+import { getSpend } from "@/lib/claude/engine";
 import type { Database } from "@/lib/supabase/database.types";
 
 // Чтение для админки — секретным ключом, но только после requireAdmin():
@@ -44,12 +45,21 @@ export async function getOrderForAdmin(orderId: string) {
   if (error) throw error;
   if (!order) return null;
 
-  const [heroes, style, events, payments, owner] = await Promise.all([
+  const [heroes, style, events, payments, owner, messages, scenes, spend, rate] = await Promise.all([
     getHeroesWithPhotos(orderId, admin),
     order.style_id ? admin.from("styles").select("name").eq("id", order.style_id).maybeSingle() : Promise.resolve({ data: null }),
     admin.from("order_events").select("id, from_status, to_status, actor_id, comment, created_at").eq("order_id", orderId).order("created_at"),
     admin.from("payments").select("id, amount_kzt, comment, created_at").eq("order_id", orderId).order("created_at"),
     admin.auth.admin.getUserById(order.user_id),
+    // В чате показываем только то, что писали люди и Claude (не служебные результаты инструментов).
+    admin.from("ai_messages").select("id, role, display_text, created_at").eq("order_id", orderId).not("display_text", "is", null).order("id"),
+    admin
+      .from("scenes")
+      .select("number, description, prompt, voiceover_text, overlay_text, hero_ids, updated_by, updated_at")
+      .eq("order_id", orderId)
+      .order("number"),
+    getSpend(admin, orderId),
+    admin.from("settings").select("value").eq("key", "usd_kzt_rate").maybeSingle(),
   ]);
   return {
     order,
@@ -59,6 +69,10 @@ export async function getOrderForAdmin(orderId: string) {
     payments: payments.data ?? [],
     // Email для входа: у черновика contact_email ещё не записан.
     clientEmail: order.contact_email ?? owner.data.user?.email ?? "",
+    messages: messages.data ?? [],
+    scenes: scenes.data ?? [],
+    spend,
+    usdKztRate: typeof rate.data?.value === "number" ? rate.data.value : null,
   };
 }
 

@@ -37,6 +37,7 @@ const signOuts: Array<() => Promise<unknown>> = [];
 
 let server: ChildProcess;
 let testOrder: { id: string; number: number };
+let paidOrder: { id: string; number: number };
 let serverLog = "";
 const cookies: Record<"client" | "admin", string> = { client: "", admin: "" };
 
@@ -144,6 +145,10 @@ beforeAll(async () => {
   testOrder = order.data;
   const hero = await admin.from("heroes").insert({ order_id: testOrder.id, name: "Смоук-Герой", role: "me" });
   if (hero.error) throw hero.error;
+  // Оплаченный заказ — для чата с Claude, сцен и расходов (статус ставим напрямую: проверяем показ страницы).
+  const paid = await admin.from("orders").insert({ user_id: userIds[0], occasion: "wedding", duration_sec: 30, status: "paid" }).select("id, number").single();
+  if (paid.error) throw paid.error;
+  paidOrder = paid.data;
 
   server = spawn("npx", ["next", "dev", "-p", String(PORT)], {
     // ADMIN_EMAILS не подменяем: проверяем настоящую настройку из .env.local.
@@ -248,6 +253,19 @@ describe("клиент после входа", () => {
     expect(r.status).toBe(404);
   });
 
+  it("чат с Claude ему недоступен (404), Claude не вызывается", async () => {
+    const res = await fetch(`${BASE}/admin/orders/${paidOrder.id}/chat`, {
+      method: "POST",
+      headers: { cookie: cookies.client, "content-type": "application/json" },
+      body: JSON.stringify({ text: "Привет" }),
+      redirect: "manual",
+    });
+    expect(res.status).toBe(404);
+    expect(await res.text()).not.toContain('"type"');
+    const { count } = await admin.from("ai_messages").select("id", { count: "exact", head: true }).eq("order_id", paidOrder.id);
+    expect(count).toBe(0);
+  });
+
   it("ни одна страница админки и выгрузка CSV ему не открываются (404)", async () => {
     for (const path of ["/admin/settings", "/admin/waitlist", "/admin/waitlist/csv", `/admin/orders/${testOrder.id}`, "/admin?status=all"]) {
       const r = await get(path, cookies.client);
@@ -286,6 +304,20 @@ describe("админ после входа", () => {
     expect(r.html).toContain(`Заказ KADR-${testOrder.number}`);
     expect(r.html).toContain("Смоук-Герой");
     expect(r.html).toContain("Черновик: клиент ещё заполняет мастер");
+  });
+
+  it("в оплаченном заказе видит расходы, чат с Claude и редактор сцен", async () => {
+    const r = await get(`/admin/orders/${paidOrder.id}`, cookies.admin);
+    expect(r.status).toBe(200);
+    for (const text of ["Расходы по заказу", "Чат с Claude", "Переписки пока нет", "Сцены", "Сцена 3", "ещё не написана"]) {
+      expect(r.html, text).toContain(text);
+    }
+    expect(r.html).not.toContain("Сцена 4");
+  });
+
+  it("гость к чату не попадает", async () => {
+    const res = await fetch(`${BASE}/admin/orders/${paidOrder.id}/chat`, { method: "POST", body: "{}", redirect: "manual" });
+    expect([307, 404]).toContain(res.status);
   });
 
   it("несуществующий заказ в админке — 404", async () => {

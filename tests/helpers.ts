@@ -79,3 +79,48 @@ export async function cleanupUsers(userIds: string[]) {
     if (error) throw error;
   }
 }
+
+// Заполненный черновик: всё, кроме того, что передано в skip.
+export async function makeOrder(user: TestUser, opts: { photos?: number; skip?: string[] } = {}) {
+  const skip = new Set(opts.skip ?? []);
+  const { data: style } = await admin.from("styles").select("id").eq("is_active", true).limit(1).single();
+  const order = await user.db
+    .from("orders")
+    .insert({
+      occasion: skip.has("occasion") ? null : "anniversary",
+      story: skip.has("story") ? {} : { free: "Мы познакомились в Алматы на катке, и с тех пор каждую зиму возвращаемся туда вдвоём." },
+      style_id: skip.has("style") ? null : style!.id,
+      duration_sec: skip.has("duration") ? null : 60,
+      contact_messenger: skip.has("contacts") ? null : "telegram",
+      contact_handle: skip.has("contacts") ? null : "@kadr_test",
+      consent_data_at: skip.has("consent") ? null : new Date().toISOString(),
+    })
+    .select("id, number")
+    .single();
+  if (order.error) throw order.error;
+  const orderId = order.data.id;
+
+  if (!skip.has("heroes")) {
+    const hero = await user.db.from("heroes").insert({ order_id: orderId, name: "Асель", age: 30, role: "partner" }).select("id").single();
+    if (hero.error) throw hero.error;
+    for (let i = 0; i < (opts.photos ?? 2); i++) {
+      const path = `${user.id}/${orderId}/${hero.data.id}-${i}.png`;
+      const up = await user.db.storage.from("hero-photos").upload(path, png, { contentType: "image/png" });
+      if (up.error) throw up.error;
+      const row = await user.db.from("hero_photos").insert({ hero_id: hero.data.id, order_id: orderId, storage_path: path });
+      if (row.error) throw row.error;
+    }
+    return { orderId, heroId: hero.data.id, number: order.data.number };
+  }
+  return { orderId, heroId: null, number: order.data.number };
+}
+
+// Оплаченный заказ (статус «Оплачен») — для чата и сцен.
+export async function makePaidOrder(user: TestUser, opts: { photos?: number } = {}) {
+  const made = await makeOrder(user, opts);
+  const submitted = await admin.rpc("transition_order", { p_order_id: made.orderId, p_to: "awaiting_payment", p_actor: user.id });
+  if (submitted.error) throw submitted.error;
+  const paid = await admin.rpc("confirm_payment", { p_order_id: made.orderId, p_amount_kzt: 45000, p_actor: user.id });
+  if (paid.error) throw paid.error;
+  return made;
+}

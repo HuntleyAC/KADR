@@ -14,6 +14,63 @@ export type Database = {
   }
   public: {
     Tables: {
+      ai_messages: {
+        Row: {
+          author_id: string | null
+          cache_read_tokens: number
+          cache_write_tokens: number
+          content: string
+          cost_usd: number | null
+          created_at: string
+          display_text: string | null
+          id: number
+          input_tokens: number
+          model: string | null
+          order_id: string
+          output_tokens: number
+          role: string
+        }
+        ComputedFields: never
+        Insert: {
+          author_id?: string | null
+          cache_read_tokens?: number
+          cache_write_tokens?: number
+          content: string
+          cost_usd?: number | null
+          created_at?: string
+          display_text?: string | null
+          id?: never
+          input_tokens?: number
+          model?: string | null
+          order_id: string
+          output_tokens?: number
+          role: string
+        }
+        Update: {
+          author_id?: string | null
+          cache_read_tokens?: number
+          cache_write_tokens?: number
+          content?: string
+          cost_usd?: number | null
+          created_at?: string
+          display_text?: string | null
+          id?: never
+          input_tokens?: number
+          model?: string | null
+          order_id?: string
+          output_tokens?: number
+          role?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_messages_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       hero_photos: {
         Row: {
           created_at: string
@@ -91,6 +148,36 @@ export type Database = {
             foreignKeyName: "heroes_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      order_ai_state: {
+        Row: {
+          chat_lock_until: string | null
+          order_id: string
+          spend_limit_extra_usd: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          chat_lock_until?: string | null
+          order_id: string
+          spend_limit_extra_usd?: number
+          updated_at?: string
+        }
+        Update: {
+          chat_lock_until?: string | null
+          order_id?: string
+          spend_limit_extra_usd?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_ai_state_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
             referencedRelation: "orders"
             referencedColumns: ["id"]
           },
@@ -271,6 +358,57 @@ export type Database = {
         }
         Relationships: []
       }
+      scenes: {
+        Row: {
+          created_at: string
+          description: string
+          hero_ids: string[]
+          id: string
+          number: number
+          order_id: string
+          overlay_text: string
+          prompt: string
+          updated_at: string
+          updated_by: string
+          voiceover_text: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          description?: string
+          hero_ids?: string[]
+          id?: string
+          number: number
+          order_id: string
+          overlay_text?: string
+          prompt?: string
+          updated_at?: string
+          updated_by: string
+          voiceover_text?: string
+        }
+        Update: {
+          created_at?: string
+          description?: string
+          hero_ids?: string[]
+          id?: string
+          number?: number
+          order_id?: string
+          overlay_text?: string
+          prompt?: string
+          updated_at?: string
+          updated_by?: string
+          voiceover_text?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scenes_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       settings: {
         Row: {
           key: string
@@ -348,6 +486,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      acquire_chat_lock: {
+        Args: { p_order_id: string; p_seconds: number }
+        Returns: boolean
+      }
       confirm_payment: {
         Args: {
           p_actor: string
@@ -393,6 +535,16 @@ export type Database = {
         }
         Returns: boolean
       }
+      raise_spend_limit: {
+        Args: {
+          p_actor: string
+          p_comment: string
+          p_extra_usd: number
+          p_order_id: string
+        }
+        Returns: number
+      }
+      release_chat_lock: { Args: { p_order_id: string }; Returns: undefined }
       transition_order: {
         Args: {
           p_actor: string

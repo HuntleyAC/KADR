@@ -10,7 +10,7 @@
     "prepare": "git config core.hooksPath .githooks || true",
     "check:secrets": "scripts/check-secrets.sh --all",
     "test": "vitest run src",
-    "test:rls": "vitest run tests/rls.test.ts tests/orders.test.ts",
+    "test:rls": "vitest run tests/rls.test.ts tests/orders.test.ts tests/chat.test.ts",
     "db:types": "supabase gen types typescript --remote --schema public > src/lib/supabase/database.types.ts",
     "db:push": "supabase db push --remote",
     "test:smoke": "vitest run tests/smoke.test.ts",
@@ -19,15 +19,18 @@
     "check:prod": "node --env-file=.env.local scripts/check-prod.mjs",
     "test:e2e": "playwright test",
     "telegram:chat-id": "node --env-file=.env.local scripts/telegram-chat-id.mjs",
-    "telegram:test": "node --env-file=.env.local scripts/telegram-test.mjs"
+    "telegram:test": "node --env-file=.env.local scripts/telegram-test.mjs",
+    "test:claude": "vitest run tests/claude.live.test.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
     "next": "16.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "^0.0.1",
+    "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {

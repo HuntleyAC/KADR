@@ -1,0 +1,112 @@
+// Заглушка Claude API для e2e: отвечает в формате стриминга Anthropic (SSE)
+// и запоминает запросы. Сайт ходит к ней через ANTHROPIC_BASE_URL
+// (см. playwright.config.ts) — настоящий Claude в тестах не вызывается.
+//
+// Ответы:
+//   после результата инструмента           → «Сцены записаны…», end_turn;
+//   в сообщении админа есть «[дорого]»      → ответ на 2 млн выходных токенов ($40), end_turn;
+//   иначе                                  → текст + update_scenes на все сцены заказа.
+//   GET /__requests — запросы, POST /__reset — очистить.
+import { createServer } from "node:http";
+
+const PORT = Number(process.env.MOCK_ANTHROPIC_PORT || 3299);
+const requests = [];
+let counter = 0;
+
+function sse(res, events) {
+  res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+  for (const e of events) res.write(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`);
+  res.end();
+}
+
+function reply(body) {
+  const last = body.messages.at(-1);
+  const blocks = Array.isArray(last.content) ? last.content : [{ type: "text", text: String(last.content) }];
+  const context = JSON.stringify(body.messages[0]);
+  const scenes = Number(context.match(/— (\d+) сцен/)?.[1] ?? 3);
+  const hero = context.match(/\\n1\. ([^ ]+) —/)?.[1] ?? "Герой";
+
+  if (blocks.some((b) => b.type === "tool_result")) {
+    return { text: "Сцены записаны. Посмотрите редактор.", stop: "end_turn", output: 40 };
+  }
+  const userText = blocks.map((b) => b.text ?? "").join("\n");
+  if (userText.includes("[дорого]")) {
+    return { text: "Дорогой ответ.", stop: "end_turn", output: 2_000_000 };
+  }
+  return {
+    text: `Предлагаю сценарий из ${scenes} сцен.`,
+    stop: "tool_use",
+    output: 300,
+    tool: {
+      scenes: Array.from({ length: scenes }, (_, i) => ({
+        number: i + 1,
+        description: `Сцена ${i + 1}: ${hero} в кадре`,
+        prompt: `scene ${i + 1} prompt`,
+        voiceover: i === 0 ? "Это история о любви." : "",
+        overlay: "",
+        heroes: [hero],
+      })),
+    },
+  };
+}
+
+function events(r, cached) {
+  counter += 1;
+  const list = [
+    {
+      type: "message_start",
+      message: {
+        id: `msg_mock_${counter}`,
+        type: "message",
+        role: "assistant",
+        model: "claude-opus-5-5",
+        content: [],
+        stop_reason: null,
+        stop_sequence: null,
+        usage: { input_tokens: 500, output_tokens: 1, cache_creation_input_tokens: cached ? 200 : 3000, cache_read_input_tokens: cached ? 3000 : 0 },
+      },
+    },
+    { type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "", signature: "" } },
+    { type: "content_block_delta", index: 0, delta: { type: "signature_delta", signature: `mock-signature-${counter}` } },
+    { type: "content_block_stop", index: 0 },
+    { type: "content_block_start", index: 1, content_block: { type: "text", text: "" } },
+    // Текст кусками — как настоящий стриминг.
+    ...r.text.match(/.{1,8}/gsu).map((chunk) => ({ type: "content_block_delta", index: 1, delta: { type: "text_delta", text: chunk } })),
+    { type: "content_block_stop", index: 1 },
+  ];
+  if (r.tool) {
+    list.push(
+      { type: "content_block_start", index: 2, content_block: { type: "tool_use", id: `toolu_mock_${counter}`, name: "update_scenes", input: {} } },
+      { type: "content_block_delta", index: 2, delta: { type: "input_json_delta", partial_json: JSON.stringify(r.tool) } },
+      { type: "content_block_stop", index: 2 },
+    );
+  }
+  list.push(
+    { type: "message_delta", delta: { stop_reason: r.stop, stop_sequence: null }, usage: { output_tokens: r.output } },
+    { type: "message_stop" },
+  );
+  return list;
+}
+
+createServer((req, res) => {
+  if (req.method === "GET" && req.url === "/__health") return res.end("ok");
+  if (req.method === "GET" && req.url === "/__requests") {
+    res.writeHead(200, { "content-type": "application/json" });
+    return res.end(JSON.stringify(requests));
+  }
+  if (req.method === "POST" && req.url === "/__reset") {
+    requests.length = 0;
+    return res.end("ok");
+  }
+  if (req.method === "POST" && req.url?.startsWith("/v1/messages")) {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      const body = JSON.parse(raw);
+      requests.push(body);
+      sse(res, events(reply(body), requests.length > 1));
+    });
+    return;
+  }
+  res.writeHead(404).end();
+}).listen(PORT, () => console.log(`mock-anthropic on ${PORT}`));

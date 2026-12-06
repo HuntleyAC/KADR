@@ -7,6 +7,9 @@ import { fieldErrors, type FieldErrors } from "@/lib/orders/schema";
 import { kaspiSchema, paramsSchema, pricesSchema, styleSchema, systemPromptSchema } from "@/lib/admin/settings";
 import type { Json } from "@/lib/supabase/database.types";
 import { deleteOrderPhotos } from "@/lib/admin/photos";
+import { z } from "zod";
+import { CHAT_STATUSES, getSpend } from "@/lib/claude/engine";
+import { sceneCount } from "@/lib/claude/request";
 
 // ВСЕ действия админки начинаются с `const user = await requireAdmin();` —
 // до любого обращения к базе секретным ключом. Это проверяет тест
@@ -165,5 +168,55 @@ export async function saveStyle(styleId: string | null, _prev: AdminFormState, f
     : await admin.from("styles").insert(r.data);
   if (error) return dbError(error.message);
   revalidatePath("/admin/settings");
+  return { saved: true };
+}
+
+// --- Сцены и расходы (фаза 4) ------------------------------------------------
+
+const sceneSchema = z.object({
+  description: z.string().trim().max(4000, { error: "invalid" }),
+  prompt: z.string().trim().max(8000, { error: "invalid" }),
+  voiceover_text: z.string().trim().max(2000, { error: "invalid" }),
+  overlay_text: z.string().trim().max(500, { error: "invalid" }),
+});
+
+// Ручная правка сцены. Claude увидит её в следующем сообщении (снимок сцен).
+export async function saveScene(orderId: string, number: number, _prev: AdminFormState, fd: FormData): Promise<AdminFormState> {
+  await requireAdmin();
+  const r = sceneSchema.safeParse(values(fd));
+  if (!r.success) return { errors: fieldErrors(r.error) };
+
+  const admin = createAdminClient();
+  const { data: order } = await admin.from("orders").select("status, duration_sec").eq("id", orderId).maybeSingle();
+  if (!order || !(CHAT_STATUSES as readonly string[]).includes(order.status)) return { formError: "transition_not_allowed" };
+  if (!Number.isInteger(number) || number < 1 || number > sceneCount(order.duration_sec)) return { formError: "save" };
+
+  // Герои — только из этого заказа.
+  const { data: heroes } = await admin.from("heroes").select("id").eq("order_id", orderId);
+  const allowed = new Set((heroes ?? []).map((h) => h.id));
+  const heroIds = fd.getAll("hero_ids").map(String).filter((id) => allowed.has(id));
+
+  const { error } = await admin
+    .from("scenes")
+    .upsert({ order_id: orderId, number, ...r.data, hero_ids: heroIds, updated_by: "admin" }, { onConflict: "order_id,number" });
+  if (error) return dbError(error.message);
+  revalidatePath(`/admin/orders/${orderId}`);
+  return { saved: true };
+}
+
+// «Продолжить сверх лимита»: +базовый лимит, запись в журнал заказа.
+export async function raiseSpendLimit(orderId: string): Promise<AdminFormState> {
+  const user = await requireAdmin();
+  const admin = createAdminClient();
+  const spend = await getSpend(admin, orderId);
+  const base = spend.limitUsd - spend.extraUsd;
+  const { error } = await admin.rpc("raise_spend_limit", {
+    p_order_id: orderId,
+    p_extra_usd: base,
+    p_actor: user.id,
+    p_comment: `Продолжить сверх лимита: лимит $${spend.limitUsd} → $${spend.limitUsd + base} (потрачено $${spend.totalUsd.toFixed(2)})`,
+  });
+  if (error) return dbError(error.message);
+  revalidatePath(`/admin/orders/${orderId}`);
   return { saved: true };
 }

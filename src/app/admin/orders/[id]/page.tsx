@@ -8,6 +8,10 @@ import { OrderSummary } from "@/components/order-summary";
 import { AdminForm } from "@/components/admin-form";
 import { inputClass } from "@/components/form";
 import { advanceOrder, cancelOrder, confirmPayment, retryDeletePhotos } from "@/app/admin/actions";
+import { CHAT_STATUSES } from "@/lib/claude/engine";
+import { sceneCount } from "@/lib/claude/request";
+import { Chat } from "./chat";
+import { CostSummary, ScenesEditor } from "./work";
 
 export const instant = false;
 
@@ -19,7 +23,10 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const data = await getOrderForAdmin(id);
   if (!data) notFound();
-  const { order, heroes, styleName, events, payments, clientEmail } = data;
+  const { order, heroes, styleName, events, payments, clientEmail, messages, scenes, spend, usdKztRate } = data;
+  const inWork = (CHAT_STATUSES as readonly string[]).includes(order.status);
+  // Чат и сцены — после оплаты; у доставленного или отменённого остаются для просмотра.
+  const showWork = inWork || messages.length > 0 || scenes.length > 0;
   const number = orderNumber(order.number);
   const next = NEXT_STEP[order.status as keyof typeof NEXT_STEP];
   const photoCount = heroes.reduce((n, h) => n + h.photos.length, 0);
@@ -88,6 +95,20 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
       )}
       {order.status === "in_production" && <p className="text-sm text-zinc-500">{t.admin.order.deliveredLater}</p>}
 
+      {showWork && (
+        <>
+          <CostSummary orderId={order.id} spend={spend} rate={usdKztRate} />
+          <Chat orderId={order.id} messages={messages} enabled={inWork} />
+          <ScenesEditor
+            orderId={order.id}
+            count={sceneCount(order.duration_sec)}
+            scenes={scenes}
+            heroes={heroes.map((h) => ({ id: h.id, name: h.name }))}
+            editable={inWork}
+          />
+        </>
+      )}
+
       <section className="flex flex-col gap-2">
         <h2 className="text-xl font-semibold">{t.admin.order.payments}</h2>
         {payments.length === 0 ? (
@@ -112,8 +133,13 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
           {events.map((e) => (
             <li key={e.id}>
               <span className="text-zinc-500">{new Date(e.created_at).toLocaleString("ru-RU")}</span>{" "}
-              {e.from_status ? `${t.orders.status[e.from_status]} → ` : ""}
-              {t.orders.status[e.to_status]}
+              {/* Статус не менялся (например, «Продолжить сверх лимита») — только комментарий. */}
+              {e.from_status !== e.to_status && (
+                <>
+                  {e.from_status ? `${t.orders.status[e.from_status]} → ` : ""}
+                  {t.orders.status[e.to_status]}
+                </>
+              )}
               <span className="text-zinc-500"> · {e.actor_id === order.user_id ? t.admin.order.byClient : t.admin.order.byAdmin}</span>
               {e.comment && <span> · {e.comment}</span>}
             </li>

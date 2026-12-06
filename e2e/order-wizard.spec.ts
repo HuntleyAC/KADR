@@ -14,6 +14,7 @@ import { admin, png, testUsers } from "../tests/helpers";
 import { parseAdminEmails } from "../src/lib/auth/admin-emails";
 
 const users = testUsers("e2e-test");
+const MOCK_CLAUDE = "http://localhost:3299";
 const browserErrors: string[] = [];
 
 // Вход без письма: создаём пользователя и кладём в браузер cookie сессии
@@ -231,6 +232,72 @@ test("клиент создаёт заказ с фото, админ отмеч�
   await adminMain().getByRole("button", { name: "Перевести в «Пишем сценарий»" }).click();
   await expect(status).toHaveText("Пишем сценарий");
 
+  // Чат с Claude (заглушка e2e/mock-anthropic.mjs): ответ печатается, сцены появляются в редакторе.
+  await fetch(`${MOCK_CLAUDE}/__reset`, { method: "POST" });
+  const chat = adminMain().getByTestId("chat");
+  const chatBox = chat.getByRole("textbox", { name: "Сообщение для Claude…" });
+  // Отправить и дождаться конца ответа: «висящее» сообщение исчезло, поле снова доступно.
+  // stored — сообщение сохранено и пришло из базы (не так при остановке по лимиту).
+  const send = async (message: string, stored = true) => {
+    await chatBox.fill(message);
+    await chat.getByRole("button", { name: "Отправить" }).click();
+    await expect(chat.getByTestId("chat-pending")).toHaveCount(0, { timeout: 60_000 });
+    await expect(chatBox).toBeEnabled();
+    if (stored) await expect(chat.getByTestId("chat-user").filter({ hasText: message })).toBeVisible();
+  };
+  await expect(chat).toContainText("Переписки пока нет");
+  await send("Предложи сценарий");
+  await expect(chat.getByTestId("chat-claude").filter({ hasText: "Предлагаю сценарий из 6 сцен." })).toBeVisible();
+  await expect(chat.getByTestId("chat-claude").filter({ hasText: "Сцены записаны." })).toBeVisible();
+  await expect(chat.getByTestId("chat-user")).toHaveText(/Предложи сценарий/);
+  const scene = (n: number) => adminMain().getByTestId(`scene-${n}`);
+  await expect(scene(1).getByLabel("Описание")).toHaveValue("Сцена 1: Асель в кадре");
+  await expect(scene(1).getByLabel("Текст озвучки")).toHaveValue("Это история о любви.");
+  await expect(scene(6).getByTestId("scene-source")).toHaveText("изменил Claude");
+  await expect(scene(1).getByRole("checkbox", { name: "Асель" })).toBeChecked();
+  await expect(scene(1).getByRole("checkbox", { name: "Болат" })).not.toBeChecked();
+  await expect(adminMain().getByTestId("cost-claude")).not.toHaveText("$0.00");
+
+  // Ручная правка сцены — Claude получит её со следующим сообщением.
+  await scene(2).getByLabel("Описание").fill("Предложение на льду под снегопадом");
+  await scene(2).getByRole("checkbox", { name: "Болат" }).check();
+  await scene(2).getByRole("button", { name: "Сохранить" }).click();
+  await expect(scene(2).getByTestId("scene-source")).toHaveText("изменено вручную");
+  await send("Учти мою правку во второй сцене");
+  const sent = (await (await fetch(`${MOCK_CLAUDE}/__requests`)).json()) as Array<{
+    cache_control?: unknown;
+    system: { cache_control?: unknown }[];
+    messages: { role: string; content: { type: string; text?: string; cache_control?: unknown }[] }[];
+  }>;
+  // Запрос, в котором ушло сообщение админа (после него заглушка снова вызывает инструмент).
+  const lastRequest = sent.find((r) =>
+    r.messages.at(-1)!.content.some((b) => b.text === "Учти мою правку во второй сцене"),
+  )!;
+  expect(lastRequest).toBeDefined();
+  const lastUser = lastRequest.messages.at(-1)!.content.map((b) => b.text ?? "");
+  expect(lastUser[0]).toContain("Сцена 2 (герои: Асель, Болат)");
+  expect(lastUser[0]).toContain("Предложение на льду под снегопадом");
+  expect(lastUser.at(-1)).toBe("Учти мою правку во второй сцене");
+  // Метки кэша на месте: системный промпт, данные заказа с фото, авто-метка на хвосте.
+  expect(lastRequest.cache_control).toEqual({ type: "ephemeral" });
+  expect(lastRequest.system.at(-1)!.cache_control).toEqual({ type: "ephemeral" });
+  expect(lastRequest.messages[0].content.at(-1)).toMatchObject({ type: "image", cache_control: { type: "ephemeral" } });
+  // Блок рассуждений из прошлого ответа ушёл обратно с подписью.
+  expect(JSON.stringify(lastRequest.messages)).toContain("mock-signature-1");
+
+  // Лимит: дорогой ответ ($40 > $25) → чат остановлен → «Продолжить сверх лимита».
+  await send("[дорого]");
+  await expect(adminMain().getByTestId("raise-limit")).toBeVisible();
+  await send("Ещё одно сообщение", false);
+  await expect(chat.getByRole("alert")).toContainText("Достигнут лимит расходов");
+  adminPage.once("dialog", (d) => void d.accept());
+  await adminMain().getByTestId("raise-limit").getByRole("button", { name: /Продолжить сверх лимита/ }).click();
+  await expect(adminMain().getByTestId("cost-limit")).toHaveText("$50.00");
+  await expect(adminMain().getByTestId("events")).toContainText("Продолжить сверх лимита");
+  await send("Продолжим");
+  await expect(chat.getByTestId("chat-user").filter({ hasText: "Продолжим" })).toBeVisible();
+  await expect(chat.getByRole("alert")).toHaveCount(0);
+
   await page.reload();
   await expect(main().getByTestId("order-status")).toHaveText("Пишем сценарий");
   await expect(main().getByTestId("order-note")).toContainText("Оплата получена");
@@ -257,7 +324,8 @@ test("клиент создаёт заказ с фото, админ отмеч�
   await expect(main().getByTestId("order-note")).toContainText("Заказ отменён");
 
   const { data: events } = await admin.from("order_events").select("to_status").eq("order_id", orderId).order("created_at");
-  expect(events?.map((e) => e.to_status)).toEqual(["awaiting_payment", "paid", "scripting", "cancelled"]);
+  // «Продолжить сверх лимита» — запись в журнале без смены статуса (scripting → scripting).
+  expect(events?.map((e) => e.to_status)).toEqual(["awaiting_payment", "paid", "scripting", "scripting", "cancelled"]);
 
   // Справочники: сохранение без изменений проходит и ничего не меняет.
   await adminPage.goto("/admin/settings");

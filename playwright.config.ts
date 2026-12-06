@@ -11,6 +11,9 @@ if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 // Лог каждого сервера пишется в файл: тесты проверяют, что в нём нет ошибок.
 const OPEN_PORT = 3220;
 const CLOSED_PORT = 3221;
+// Заглушка Claude API (e2e/mock-anthropic.mjs): сайт в тестах ходит к ней, а не к Anthropic.
+const MOCK_ANTHROPIC_PORT = 3299;
+const mockClaude = { ANTHROPIC_BASE_URL: `http://localhost:${MOCK_ANTHROPIC_PORT}`, ANTHROPIC_API_KEY: "mock", ANTHROPIC_MODEL: "claude-opus-5-5" };
 
 export default defineConfig({
   testDir: "e2e",
@@ -30,15 +33,22 @@ export default defineConfig({
   ],
   webServer: [
     {
+      command: `node e2e/mock-anthropic.mjs`,
+      env: { MOCK_ANTHROPIC_PORT: String(MOCK_ANTHROPIC_PORT) },
+      url: `http://localhost:${MOCK_ANTHROPIC_PORT}/__health`,
+      timeout: 30_000,
+      reuseExistingServer: false,
+    },
+    {
       command: `npx next dev -p ${OPEN_PORT} > .e2e-server.log 2>&1`,
-      env: { ORDERS_OPEN: "true", NEXT_DIST_DIR: ".next-e2e", TELEGRAM_BOT_TOKEN: "" },
+      env: { ORDERS_OPEN: "true", NEXT_DIST_DIR: ".next-e2e", TELEGRAM_BOT_TOKEN: "", ...mockClaude },
       url: `http://localhost:${OPEN_PORT}/login`,
       timeout: 180_000,
       reuseExistingServer: false,
     },
     {
       command: `npx next dev -p ${CLOSED_PORT} > .e2e-closed-server.log 2>&1`,
-      env: { ORDERS_OPEN: "false", NEXT_DIST_DIR: ".next-e2e-closed", TELEGRAM_BOT_TOKEN: "" },
+      env: { ORDERS_OPEN: "false", NEXT_DIST_DIR: ".next-e2e-closed", TELEGRAM_BOT_TOKEN: "", ...mockClaude },
       url: `http://localhost:${CLOSED_PORT}/login`,
       timeout: 180_000,
       reuseExistingServer: false,
