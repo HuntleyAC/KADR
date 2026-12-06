@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Запускается перед каждым коммитом. Не даёт закоммитить ключи.
+exec "$(git rev-parse --show-toplevel)/scripts/check-secrets.sh"
