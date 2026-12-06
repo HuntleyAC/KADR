@@ -7,7 +7,7 @@ import { formatKzt, orderNumber } from "@/lib/orders/format";
 import { OrderSummary } from "@/components/order-summary";
 import { AdminForm } from "@/components/admin-form";
 import { inputClass } from "@/components/form";
-import { advanceOrder, cancelOrder, confirmPayment } from "@/app/admin/actions";
+import { advanceOrder, cancelOrder, confirmPayment, retryDeletePhotos } from "@/app/admin/actions";
 
 export const instant = false;
 
@@ -22,6 +22,7 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
   const { order, heroes, styleName, events, payments, clientEmail } = data;
   const number = orderNumber(order.number);
   const next = NEXT_STEP[order.status as keyof typeof NEXT_STEP];
+  const photoCount = heroes.reduce((n, h) => n + h.photos.length, 0);
   const canCancel = order.status !== "delivered" && order.status !== "cancelled";
 
   return (
@@ -72,6 +73,17 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
               <input name="comment" maxLength={500} className={inputClass} />
             </label>
           </AdminForm>
+        </section>
+      )}
+      {order.status === "cancelled" && (
+        <section className="flex flex-col gap-3 rounded-lg bg-zinc-100 px-4 py-3 text-sm dark:bg-zinc-900" data-testid="photos-state">
+          {photoCount === 0 ? (
+            <p>{t.admin.order.photosDeleted}</p>
+          ) : (
+            <AdminForm action={retryDeletePhotos.bind(null, order.id)} submit={t.admin.order.deletePhotos} danger>
+              <p>{t.admin.order.photosLeft(photoCount)}</p>
+            </AdminForm>
+          )}
         </section>
       )}
       {order.status === "in_production" && <p className="text-sm text-zinc-500">{t.admin.order.deliveredLater}</p>}

@@ -302,10 +302,14 @@ describe("админ после входа", () => {
     }
   });
 
-  it("открывает лист ожидания и скачивает CSV", async () => {
+  // Две отдельные проверки: первая сборка каждой страницы в dev занимает время.
+  it("открывает лист ожидания", async () => {
     const page = await get("/admin/waitlist", cookies.admin);
     expect(page.status).toBe(200);
     expect(page.html).toContain("За 7 дней");
+  });
+
+  it("скачивает CSV листа ожидания", async () => {
     const csv = await get("/admin/waitlist/csv", cookies.admin);
     expect(csv.status).toBe(200);
     expect(csv.type).toContain("text/csv");

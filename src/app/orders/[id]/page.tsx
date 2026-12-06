@@ -41,7 +41,7 @@ export default async function OrderPage({ params }: PageProps<"/orders/[id]">) {
           <h2 className="text-xl font-semibold">{t.order.payTitle}</h2>
           <p>{t.order.payLead(formatKzt(order.price_kzt), number)}</p>
           {hasKaspi ? (
-            <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1" data-testid="kaspi-details">
               <dt className="text-zinc-500">{t.order.recipient}</dt>
               <dd className="font-medium">{settings.kaspi.recipient}</dd>
               <dt className="text-zinc-500">{t.order.phone}</dt>

@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { fieldErrors, type FieldErrors } from "@/lib/orders/schema";
 import { kaspiSchema, paramsSchema, pricesSchema, styleSchema, systemPromptSchema } from "@/lib/admin/settings";
 import type { Json } from "@/lib/supabase/database.types";
+import { deleteOrderPhotos } from "@/lib/admin/photos";
 
 // ВСЕ действия админки начинаются с `const user = await requireAdmin();` —
 // до любого обращения к базе секретным ключом. Это проверяет тест
@@ -13,7 +14,7 @@ import type { Json } from "@/lib/supabase/database.types";
 
 export type AdminFormState = {
   errors?: FieldErrors;
-  // Коды: "save", "transition_not_allowed", "payment_required", "invalid_amount", "reason_required"
+  // Коды: "save", "transition_not_allowed", "payment_required", "invalid_amount", "photos_left"
   formError?: string;
   saved?: boolean;
 };
@@ -87,8 +88,20 @@ export async function cancelOrder(orderId: string, _prev: AdminFormState, fd: Fo
     p_comment: reason,
   });
   if (error) return dbError(error.message);
+  // Фото отменённого заказа больше не нужны — удаляем сразу.
+  const photos = await deleteOrderPhotos(orderId);
   revalidatePath(`/admin/orders/${orderId}`);
-  return { saved: true };
+  return photos.left ? { formError: "photos_left" } : { saved: true };
+}
+
+// Повторить удаление фото, если при отмене хранилище не ответило.
+export async function retryDeletePhotos(orderId: string): Promise<AdminFormState> {
+  await requireAdmin();
+  const { data } = await createAdminClient().from("orders").select("status").eq("id", orderId).maybeSingle();
+  if (data?.status !== "cancelled") return { formError: "transition_not_allowed" };
+  const photos = await deleteOrderPhotos(orderId);
+  revalidatePath(`/admin/orders/${orderId}`);
+  return photos.left ? { formError: "photos_left" } : { saved: true };
 }
 
 // --- Справочники ------------------------------------------------------------

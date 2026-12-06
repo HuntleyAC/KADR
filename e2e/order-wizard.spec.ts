@@ -181,7 +181,16 @@ test("клиент создаёт заказ с фото, админ отмеч�
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Заказ KADR-\d+/);
   await expect(main().getByTestId("order-status")).toHaveText("Ждёт оплаты");
   await expect(main().getByTestId("order-amount")).toHaveText(/45\s000 ₸/);
-  await expect(main().getByTestId("kaspi-pending")).toContainText("Реквизиты пришлёт администратор");
+  // Реквизиты — из справочника: если заполнены, клиент видит их, иначе — «пришлёт администратор».
+  const { data: kaspiRow } = await admin.from("settings").select("value").eq("key", "kaspi").single();
+  const kaspi = (kaspiRow?.value ?? {}) as { recipient?: string; phone?: string };
+  if (kaspi.recipient?.trim() && kaspi.phone?.trim()) {
+    await expect(main().getByTestId("kaspi-details")).toContainText(kaspi.recipient.trim());
+    await expect(main().getByTestId("kaspi-details")).toContainText(kaspi.phone.trim());
+    await expect(main().getByTestId("kaspi-pending")).toHaveCount(0);
+  } else {
+    await expect(main().getByTestId("kaspi-pending")).toContainText("Реквизиты пришлёт администратор");
+  }
   await expect(main().getByText("5–7 рабочих дней", { exact: false })).toBeVisible();
 
   // В базе: статус, цена, 3 фото
@@ -235,6 +244,13 @@ test("клиент создаёт заказ с фото, админ отмеч�
   await cancelForm.getByRole("button", { name: "Отменить заказ" }).click();
   await expect(status).toHaveText("Отменён");
   await expect(adminMain().getByTestId("cancel-form")).toHaveCount(0);
+
+  // Фото отменённого заказа удалены сразу: ни записей, ни файлов.
+  await expect(adminMain().getByTestId("photos-state")).toHaveText("Фото героев удалены после отмены.");
+  const { count: photosLeft } = await admin.from("hero_photos").select("id", { count: "exact", head: true }).eq("order_id", orderId);
+  expect(photosLeft).toBe(0);
+  const { data: files } = await admin.storage.from("hero-photos").list(`${user.id}/${orderId}`);
+  expect(files ?? []).toEqual([]);
 
   await page.reload();
   await expect(main().getByTestId("order-status")).toHaveText("Отменён");
