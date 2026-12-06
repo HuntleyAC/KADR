@@ -15,7 +15,8 @@
     "db:push": "supabase db push --remote",
     "test:smoke": "vitest run tests/smoke.test.ts",
     "typecheck": "next typegen && tsc --noEmit",
-    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run test:rls && npm run test:smoke"
+    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run test:rls && npm run test:smoke",
+    "check:prod": "node --env-file=.env.local scripts/check-prod.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

@@ -4,7 +4,8 @@
 export function parseAdminEmails(raw: string | undefined): string[] {
   return (raw ?? "")
     .split(",")
-    .map((e) => e.trim().toLowerCase())
+    // Кавычки вокруг адресов — частая ошибка при вводе в интерфейсе Vercel.
+    .map((e) => e.trim().replace(/^["']+|["']+$/g, "").trim().toLowerCase())
     .filter((e) => e.length > 0);
 }
 

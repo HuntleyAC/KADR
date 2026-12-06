@@ -7,6 +7,11 @@ describe("ADMIN_EMAILS", () => {
     expect(parseAdminEmails(undefined)).toEqual([]);
   });
 
+  it("убирает кавычки, если их ввели вместе со значением", () => {
+    expect(parseAdminEmails('"a@x.kz"')).toEqual(["a@x.kz"]);
+    expect(parseAdminEmails("'a@x.kz', \"b@y.kz\"")).toEqual(["a@x.kz", "b@y.kz"]);
+  });
+
   it("пускает только email из списка, без учёта регистра", () => {
     expect(isAdminEmail("a@x.kz", "a@x.kz,b@y.kz")).toBe(true);
     expect(isAdminEmail(" B@Y.KZ ", "a@x.kz,b@y.kz")).toBe(true);
