@@ -26,12 +26,21 @@ export function FieldError({ code }: { code?: string }) {
   return <p role="alert" className="mt-1 text-sm text-red-600">{ERRORS[code] ?? ERRORS.invalid}</p>;
 }
 
+function parseNames(json: string): string[] {
+  try {
+    const v: unknown = JSON.parse(json);
+    return Array.isArray(v) ? v.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
 // Общая ошибка формы. Коды — см. FormState.formError.
 export function FormError({ code }: { code?: string }) {
   if (!code) return null;
   let text: string;
   if (code === "needHero") text = t.wizard.heroes.needHero;
-  else if (code.startsWith("needPhotos:")) text = t.wizard.heroes.needPhotos(code.slice("needPhotos:".length));
+  else if (code.startsWith("needPhotos:")) text = t.wizard.heroes.needPhotos(parseNames(code.slice("needPhotos:".length)));
   else if (code.startsWith("incomplete:")) {
     const items = code.slice("incomplete:".length).split(",").filter(Boolean).map((m) => t.wizard.review.missing[m] ?? m);
     text = `${t.wizard.review.incomplete} ${items.join(", ")}`;

@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { t } from "@/content";
 import { formatKzt, scenesFor } from "@/lib/orders/format";
 import { getPrices } from "@/lib/orders/queries";
+import { ordersOpen } from "@/lib/orders/orders-open";
+import { Waitlist } from "@/components/waitlist";
 
 export default function Home() {
   return (
@@ -10,9 +12,15 @@ export default function Home() {
       <section className="flex flex-col items-center gap-6 text-center">
         <h1 className="text-4xl font-semibold tracking-tight sm:text-6xl">{t.brand.tagline}</h1>
         <p className="max-w-2xl text-lg leading-8 text-zinc-600 dark:text-zinc-400">{t.home.lead}</p>
-        <Link href="/orders/new" className="rounded-full bg-foreground px-8 py-4 text-lg font-medium text-background">
-          {t.home.cta}
-        </Link>
+        {/* Пока заказы закрыты (ORDERS_OPEN), вместо кнопки — лист ожидания.
+            Админ начинает заказ по адресу /orders/new. */}
+        {ordersOpen() ? (
+          <Link href="/orders/new" className="rounded-full bg-foreground px-8 py-4 text-lg font-medium text-background">
+            {t.home.cta}
+          </Link>
+        ) : (
+          <Waitlist />
+        )}
       </section>
 
       <section className="flex flex-col gap-6">

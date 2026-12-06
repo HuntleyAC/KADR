@@ -214,6 +214,17 @@ describe("справочники и настройки", () => {
     expect(check.data?.price_kzt).toBe(22500);
   });
 
+  it("лист ожидания: ни гость, ни клиент не читают и не пишут напрямую", async () => {
+    for (const db of [anon, A.db]) {
+      const read = await db.from("waitlist").select("email");
+      expect(read.data ?? []).toEqual([]);
+      const write = await db.from("waitlist").insert({ email: "rls-test-waitlist@example.com" });
+      expect(write.error).not.toBeNull();
+    }
+    const check = await admin.from("waitlist").select("id").eq("email", "rls-test-waitlist@example.com");
+    expect(check.data).toEqual([]);
+  });
+
   it("без входа заказы не видны вовсе", async () => {
     const { data } = await anon.from("orders").select("id");
     expect(data ?? []).toEqual([]);

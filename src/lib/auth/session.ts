@@ -2,6 +2,7 @@ import "server-only";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isAdminEmail } from "./admin-emails";
+import { ordersOpen } from "@/lib/orders/orders-open";
 
 // Текущий пользователь. getUser() сверяет токен с сервером Supabase,
 // поэтому подделать cookie не получится.
@@ -24,6 +25,12 @@ type MaybeUser = Awaited<ReturnType<typeof getCurrentUser>>;
 // Без второго условия кто-то мог бы зарегистрироваться с адресом админа через API.
 export function userIsAdmin(user: MaybeUser) {
   return Boolean(user?.email_confirmed_at) && isAdminEmail(user?.email, process.env.ADMIN_EMAILS);
+}
+
+// Может ли пользователь начать и оформить заказ: заказы открыты (ORDERS_OPEN)
+// или это админ — он проверяет весь путь до запуска.
+export function userCanOrder(user: MaybeUser) {
+  return ordersOpen() || userIsAdmin(user);
 }
 
 export async function isCurrentUserAdmin() {

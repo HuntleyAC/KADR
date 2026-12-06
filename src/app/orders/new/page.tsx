@@ -3,11 +3,22 @@ import { t } from "@/content";
 import { SubmitButton } from "@/components/form";
 import { createDraft } from "@/app/orders/actions";
 import { getMyOrders } from "@/lib/orders/queries";
+import { requireUser, userCanOrder } from "@/lib/auth/session";
+import { Waitlist } from "@/components/waitlist";
 
 export const instant = false;
 
 export default async function NewOrderPage() {
-  const { orders } = await getMyOrders(); // без входа → /login?next=/orders/new
+  const user = await requireUser("/orders/new");
+  // Заказы закрыты (ORDERS_OPEN) — клиенту лист ожидания, админу — мастер.
+  if (!userCanOrder(user)) {
+    return (
+      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col items-center px-6 py-10">
+        <Waitlist defaultEmail={user.email} />
+      </main>
+    );
+  }
+  const { orders } = await getMyOrders();
   const drafts = orders.filter((o) => o.status === "draft");
 
   return (

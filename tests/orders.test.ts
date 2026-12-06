@@ -140,10 +140,17 @@ describe("оформление заказа", () => {
     expect(check.data).toEqual({ status: "draft", price_kzt: null });
   });
 
-  it("герой с одним фото — заказ не оформляется", async () => {
-    const { orderId } = await makeOrder(C, { photos: 1 });
+  it("герой без фото — заказ не оформляется", async () => {
+    const { orderId } = await makeOrder(C, { photos: 0 });
     const r = await submit(orderId, C.id);
     expect(r.error?.details?.split(",")).toContain("photos");
+  });
+
+  it("одного фото на героя достаточно", async () => {
+    const { orderId } = await makeOrder(C, { photos: 1 });
+    const r = await submit(orderId, C.id);
+    expect(r.error).toBeNull();
+    expect(r.data?.status).toBe("awaiting_payment");
   });
 });
 

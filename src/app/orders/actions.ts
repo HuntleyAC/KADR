@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireUser } from "@/lib/auth/session";
+import { requireUser, userCanOrder } from "@/lib/auth/session";
 import {
   consentSchema,
   contactsSchema,
@@ -30,7 +30,8 @@ type OrderPatch = Database["public"]["Tables"]["orders"]["Update"];
 
 export type FormState = {
   errors?: FieldErrors;
-  // Код общей ошибки: "save", "locked", "needHero", "needPhotos:<имя>", "incomplete:<коды>"
+  // Код общей ошибки: "save", "locked", "closed", "needHero",
+  // "needPhotos:<JSON-массив имён>", "incomplete:<коды>"
   formError?: string;
 };
 
@@ -39,7 +40,9 @@ function formObject(formData: FormData) {
 }
 
 export async function createDraft() {
-  await requireUser("/orders/new");
+  const user = await requireUser("/orders/new");
+  // Заказы закрыты (ORDERS_OPEN) — черновик создаёт только админ.
+  if (!userCanOrder(user)) redirect("/orders/new");
   const supabase = await createClient();
   const { data, error } = await supabase.from("orders").insert({}).select("id").single();
   if (error) throw error;
@@ -143,8 +146,9 @@ async function checkHeroes(orderId: string): Promise<FormState | null> {
     .order("created_at");
   if (error) return { formError: "save" };
   if (!heroes.length) return { formError: "needHero" };
-  const short = heroes.find((h) => h.hero_photos.length < PHOTOS_MIN || h.hero_photos.length > PHOTOS_MAX);
-  if (short) return { formError: `needPhotos:${short.name}` };
+  // Все герои без нужного числа фото сразу, а не по одному.
+  const short = heroes.filter((h) => h.hero_photos.length < PHOTOS_MIN || h.hero_photos.length > PHOTOS_MAX);
+  if (short.length) return { formError: `needPhotos:${JSON.stringify(short.map((h) => h.name))}` };
   return null;
 }
 
@@ -209,6 +213,7 @@ export async function deletePhoto(orderId: string, photoId: string) {
 
 export async function submitOrder(orderId: string): Promise<FormState> {
   const user = await requireUser(`/orders/${orderId}/review`);
+  if (!userCanOrder(user)) return { formError: "closed" };
 
   // Сначала убеждаемся СЕССИЕЙ клиента, что заказ его, — только потом
   // секретный ключ для смены статуса.

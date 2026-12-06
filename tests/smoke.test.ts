@@ -132,7 +132,9 @@ beforeAll(async () => {
 
   server = spawn("npx", ["next", "dev", "-p", String(PORT)], {
     // ADMIN_EMAILS не подменяем: проверяем настоящую настройку из .env.local.
-    env: { ...process.env, NEXT_DIST_DIR: ".next-smoke" },
+    // ORDERS_OPEN=false — проверяем режим «до запуска», как на продакшене сейчас.
+    // Открытый режим проходит e2e (playwright.config.ts).
+    env: { ...process.env, NEXT_DIST_DIR: ".next-smoke", ORDERS_OPEN: "false" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   server.stdout?.on("data", (d) => (serverLog += d));
@@ -163,7 +165,13 @@ describe("гость", () => {
   it("видит цены на главной", async () => {
     const r = await get("/");
     expect(r.html).toMatch(/22\s500 ₸/);
-    expect(r.html).toContain("Создать ролик");
+  });
+
+  it("пока заказы закрыты — видит «Скоро откроем заказы» и лист ожидания вместо кнопки", async () => {
+    const r = await get("/");
+    expect(r.html).toContain("Скоро откроем заказы");
+    expect(r.html).toContain("Сообщить мне");
+    expect(r.html).not.toContain('href="/orders/new"');
   });
 
   it("видит политику конфиденциальности", async () => {
@@ -196,10 +204,12 @@ describe("клиент после входа", () => {
     expect(r.html).not.toContain('href="/admin"');
   });
 
-  it("открывает начало мастера и список заказов", async () => {
+  it("пока заказы закрыты — вместо мастера лист ожидания со своим email; список заказов открывается", async () => {
     const start = await get("/orders/new", cookies.client);
     expect(start.status).toBe(200);
-    expect(start.html).toContain("Начать");
+    expect(start.html).toContain("Скоро откроем заказы");
+    expect(start.html).toContain(`value="${clientEmail}"`);
+    expect(start.html).not.toContain("Начать");
     const list = await get("/orders", cookies.client);
     expect(list.status).toBe(200);
     expect(list.html).toContain("Мои заказы");
@@ -235,6 +245,13 @@ describe("админ после входа", () => {
     expect(r.status).toBe(200);
     expect(r.html).toContain("Вы вошли как");
     expect(r.html).toContain(adminEmail);
+  });
+
+  it("при закрытых заказах может начать заказ", async () => {
+    const r = await get("/orders/new", cookies.admin);
+    expect(r.status).toBe(200);
+    expect(r.html).toContain("Начать");
+    expect(r.html).not.toContain("Скоро откроем заказы");
   });
 });
 

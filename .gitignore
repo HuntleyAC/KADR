@@ -47,3 +47,5 @@ next-env.d.ts
 /playwright-report/
 /.next-e2e/
 /.e2e-server.log
+/.next-e2e-closed/
+/.e2e-closed-server.log

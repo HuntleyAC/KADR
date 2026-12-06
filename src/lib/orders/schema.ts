@@ -19,7 +19,8 @@ export type Story = Partial<Record<StoryField, string>>;
 export const STORY_MIN_TOTAL = 100;
 export const STORY_MAX_FIELD = 5000;
 
-export const PHOTOS_MIN = 2;
+// Минимум — 1 фото; рекомендуем 2–5 (с 2–3 фото герой получается похожее).
+export const PHOTOS_MIN = 1;
 export const PHOTOS_MAX = 5;
 export const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
 export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;

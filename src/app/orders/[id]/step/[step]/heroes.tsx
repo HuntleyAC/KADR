@@ -160,7 +160,9 @@ function HeroCard({ orderId, userId, hero }: { orderId: string; userId: string; 
         </div>
       )}
 
-      <p className="text-sm text-zinc-500">{t.wizard.heroes.photos(hero.photos.length)}</p>
+      <p className={`text-sm ${hero.photos.length === 0 ? "text-amber-700 dark:text-amber-400" : "text-zinc-500"}`} data-testid="photo-count">
+        {t.wizard.heroes.photos(hero.photos.length)}
+      </p>
       <ul className="grid grid-cols-3 gap-3 sm:grid-cols-5">
         {hero.photos.map((p) => (
           <li key={p.id} className="relative aspect-square overflow-hidden rounded-lg bg-zinc-100 dark:bg-zinc-900">

@@ -1,6 +1,7 @@
 /**
  * Главный путь клиента в настоящем браузере:
- * вход → 8 шагов мастера → 2 фото героя → итог → оформление →
+ * (сервер с ORDERS_OPEN=true — см. playwright.config.ts)
+ * вход → 8 шагов мастера → 2 героя с фото → итог → оформление →
  * страница заказа с номером, суммой и сообщением про реквизиты Kaspi.
  * Падает и на ошибках в консоли браузера, и на ошибках в логе next dev.
  * Запуск: npm run test:e2e
@@ -76,22 +77,35 @@ test("клиент создаёт заказ с фото и видит цену 
   await main().getByLabel("Расскажите свободно").fill("Через три года я сделал ей предложение там же, на льду, под снегопадом.");
   await main().getByRole("button", { name: "Далее" }).click();
 
-  // 3. Герои: без героя дальше нельзя; добавляем героя и 2 фото
+  // 3. Герои: без героя дальше нельзя; два героя без фото — ошибка называет обоих;
+  // одному 2 фото, другому 1 (минимум) — можно дальше.
   await expect(page).toHaveURL(/step\/3$/);
   await main().getByRole("button", { name: "Далее" }).click();
   await expect(main().getByText("Добавьте хотя бы одного героя")).toBeVisible();
-  await main().getByLabel("Имя").fill("Асель");
-  await main().getByLabel("Возраст").fill("29");
-  await main().getByLabel("Кто это").selectOption("partner");
-  await main().getByRole("button", { name: "Добавить героя" }).click();
-  const card = main().getByTestId("hero-card");
-  await expect(card).toContainText("Асель");
-  await card.getByTestId("photo-input").setInputFiles([
+  for (const [name, age, role] of [["Асель", "29", "partner"], ["Болат", "31", "me"]]) {
+    await main().getByLabel("Имя").fill(name);
+    await main().getByLabel("Возраст").fill(age);
+    await main().getByLabel("Кто это").selectOption(role);
+    await main().getByRole("button", { name: "Добавить героя" }).click();
+    await expect(main().getByTestId("hero-card").filter({ hasText: name })).toBeVisible();
+  }
+  const asel = main().getByTestId("hero-card").filter({ hasText: "Асель" });
+  const bolat = main().getByTestId("hero-card").filter({ hasText: "Болат" });
+  await expect(asel.getByTestId("photo-count")).toHaveText("Фото пока нет — добавьте хотя бы одно");
+  await main().getByRole("button", { name: "Далее" }).click();
+  await expect(main().getByText("Добавьте хотя бы одно фото каждому из героев: Асель, Болат")).toBeVisible();
+
+  await asel.getByTestId("photo-input").setInputFiles([
     { name: "asel-1.png", mimeType: "image/png", buffer: png },
     { name: "asel-2.png", mimeType: "image/png", buffer: png },
   ]);
-  await expect(card).toContainText("Фото: 2 из 5");
-  await expect(card.locator("img")).toHaveCount(2);
+  await expect(asel.getByTestId("photo-count")).toHaveText("2 фото — отлично. Можно добавить ещё 3");
+  await expect(asel.locator("img")).toHaveCount(2);
+  await main().getByRole("button", { name: "Далее" }).click();
+  await expect(main().getByText("Добавьте хотя бы одно фото героя: Болат")).toBeVisible();
+
+  await bolat.getByTestId("photo-input").setInputFiles([{ name: "bolat-1.png", mimeType: "image/png", buffer: png }]);
+  await expect(bolat.getByTestId("photo-count")).toContainText("с 2–3 фото герой получится похожее");
   await main().getByRole("button", { name: "Далее" }).click();
 
   // 4. Стиль
@@ -129,6 +143,7 @@ test("клиент создаёт заказ с фото и видит цену 
   await expect(page).toHaveURL(/review$/);
   await expect(main().getByText(/Стоимость: 45\s000 ₸/)).toBeVisible();
   await expect(main()).toContainText("Асель");
+  await expect(main()).toContainText("Болат");
   await main().getByRole("button", { name: "Оформить заказ" }).click();
 
   // Страница заказа
@@ -139,11 +154,11 @@ test("клиент создаёт заказ с фото и видит цену 
   await expect(main().getByTestId("kaspi-pending")).toContainText("Реквизиты пришлёт администратор");
   await expect(main().getByText("5–7 рабочих дней", { exact: false })).toBeVisible();
 
-  // В базе: статус, цена, 2 фото, запись в журнале
+  // В базе: статус, цена, 3 фото
   const { data: order } = await admin.from("orders").select("status, price_kzt, contact_email").eq("id", orderId).single();
   expect(order).toEqual({ status: "awaiting_payment", price_kzt: 45000, contact_email: user.email });
   const { count } = await admin.from("hero_photos").select("id", { count: "exact", head: true }).eq("order_id", orderId);
-  expect(count).toBe(2);
+  expect(count).toBe(3);
 
   // Оформленный заказ больше не редактируется: шаг мастера уводит на страницу заказа
   await page.goto(`/orders/${orderId}/step/1`);
