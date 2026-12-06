@@ -348,6 +348,43 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      confirm_payment: {
+        Args: {
+          p_actor: string
+          p_amount_kzt: number
+          p_comment?: string
+          p_order_id: string
+        }
+        Returns: {
+          consent_data_at: string | null
+          consent_showcase: boolean
+          contact_email: string | null
+          contact_handle: string | null
+          contact_messenger: Database["public"]["Enums"]["messenger"] | null
+          created_at: string
+          delivered_at: string | null
+          duration_sec: number | null
+          final_video_path: string | null
+          id: string
+          number: number
+          occasion: Database["public"]["Enums"]["occasion"] | null
+          occasion_other: string | null
+          price_kzt: number | null
+          status: Database["public"]["Enums"]["order_status"]
+          story: NonNullable<Json>
+          style_id: string | null
+          text_overlay: boolean
+          updated_at: string
+          user_id: string
+          voiceover: Database["public"]["Enums"]["voiceover"]
+        }
+        SetofOptions: {
+          from: "*"
+          to: "orders"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       order_missing_fields: { Args: { p_order_id: string }; Returns: string[] }
       order_transition_allowed: {
         Args: {

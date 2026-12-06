@@ -1,0 +1,92 @@
+import "server-only";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { requireAdmin } from "@/lib/auth/session";
+import { getHeroesWithPhotos } from "@/lib/orders/queries";
+import { readSettings } from "./settings";
+import type { Database } from "@/lib/supabase/database.types";
+
+// Чтение для админки — секретным ключом, но только после requireAdmin():
+// каждая функция проверяет админа сама, чтобы её нельзя было вызвать «мимо».
+
+export type OrderStatus = Database["public"]["Enums"]["order_status"];
+export const ORDER_STATUSES: OrderStatus[] = ["draft", "awaiting_payment", "paid", "scripting", "in_production", "delivered", "cancelled"];
+// «В работе» — фильтр по умолчанию: всё, что ждёт действий админа.
+export const ACTIVE_STATUSES: OrderStatus[] = ["awaiting_payment", "paid", "scripting", "in_production"];
+export type OrderFilter = OrderStatus | "active" | "all";
+
+export function parseFilter(raw: string | undefined): OrderFilter {
+  if (raw === "all" || raw === "active") return raw;
+  return ORDER_STATUSES.includes(raw as OrderStatus) ? (raw as OrderStatus) : "active";
+}
+
+export async function listOrders(filter: OrderFilter) {
+  await requireAdmin();
+  const admin = createAdminClient();
+  let q = admin
+    .from("orders")
+    .select("id, number, status, occasion, duration_sec, price_kzt, contact_email, contact_messenger, contact_handle, created_at")
+    .order("created_at", { ascending: false })
+    .limit(300);
+  if (filter === "active") q = q.in("status", ACTIVE_STATUSES);
+  else if (filter !== "all") q = q.eq("status", filter);
+  const [{ data, error }, counts] = await Promise.all([q, admin.from("orders").select("status")]);
+  if (error) throw error;
+  if (counts.error) throw counts.error;
+  const byStatus = new Map<OrderStatus, number>();
+  for (const r of counts.data) byStatus.set(r.status, (byStatus.get(r.status) ?? 0) + 1);
+  return { orders: data, byStatus, total: counts.data.length };
+}
+
+export async function getOrderForAdmin(orderId: string) {
+  await requireAdmin();
+  const admin = createAdminClient();
+  const { data: order, error } = await admin.from("orders").select("*").eq("id", orderId).maybeSingle();
+  if (error) throw error;
+  if (!order) return null;
+
+  const [heroes, style, events, payments, owner] = await Promise.all([
+    getHeroesWithPhotos(orderId, admin),
+    order.style_id ? admin.from("styles").select("name").eq("id", order.style_id).maybeSingle() : Promise.resolve({ data: null }),
+    admin.from("order_events").select("id, from_status, to_status, actor_id, comment, created_at").eq("order_id", orderId).order("created_at"),
+    admin.from("payments").select("id, amount_kzt, comment, created_at").eq("order_id", orderId).order("created_at"),
+    admin.auth.admin.getUserById(order.user_id),
+  ]);
+  return {
+    order,
+    heroes,
+    styleName: style.data?.name ?? null,
+    events: events.data ?? [],
+    payments: payments.data ?? [],
+    // Email для входа: у черновика contact_email ещё не записан.
+    clientEmail: order.contact_email ?? owner.data.user?.email ?? "",
+  };
+}
+
+export async function getAdminSettings() {
+  await requireAdmin();
+  const admin = createAdminClient();
+  const [settings, styles, prices] = await Promise.all([
+    admin.from("settings").select("key, value"),
+    admin.from("styles").select("id, name, description, prompt_template, is_active, sort").order("sort").order("created_at"),
+    admin.from("prices").select("duration_sec, price_kzt").order("duration_sec"),
+  ]);
+  if (settings.error) throw settings.error;
+  if (styles.error) throw styles.error;
+  if (prices.error) throw prices.error;
+  return { settings: readSettings(settings.data), styles: styles.data, prices: prices.data };
+}
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+export async function getWaitlist() {
+  await requireAdmin();
+  const admin = createAdminClient();
+  const weekAgo = new Date(Date.now() - WEEK_MS).toISOString();
+  const [list, week] = await Promise.all([
+    admin.from("waitlist").select("email, created_at", { count: "exact" }).order("created_at", { ascending: false }),
+    admin.from("waitlist").select("id", { count: "exact", head: true }).gte("created_at", weekAgo),
+  ]);
+  if (list.error) throw list.error;
+  if (week.error) throw week.error;
+  return { entries: list.data, total: list.count ?? list.data.length, lastWeek: week.count ?? 0 };
+}

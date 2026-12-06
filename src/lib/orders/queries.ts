@@ -36,8 +36,12 @@ export type HeroWithPhotos = {
 
 const SIGNED_URL_SECONDS = 60 * 60;
 
-export async function getHeroesWithPhotos(orderId: string): Promise<HeroWithPhotos[]> {
-  const supabase = await createClient();
+// Клиент — своей сессией (RLS); админка передаёт клиент с секретным ключом.
+export async function getHeroesWithPhotos(
+  orderId: string,
+  client?: ReturnType<typeof createAdminClient>,
+): Promise<HeroWithPhotos[]> {
+  const supabase = client ?? (await createClient());
   const { data: heroes, error } = await supabase
     .from("heroes")
     .select("id, name, age, role, hero_photos(id, storage_path, created_at)")

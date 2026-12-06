@@ -162,13 +162,19 @@ describe("переходы статусов", () => {
   }
   const to = (orderId: string, status: "paid" | "scripting" | "in_production" | "delivered" | "cancelled" | "draft") =>
     admin.rpc("transition_order", { p_order_id: orderId, p_to: status, p_actor: other.id });
+  const pay = (orderId: string, amount = 45000, comment?: string) =>
+    admin.rpc("confirm_payment", { p_order_id: orderId, p_amount_kzt: amount, p_actor: other.id, p_comment: comment });
+  // Оплата → в работе → … Шаг «paid» — только через confirm_payment.
+  async function walk(orderId: string, steps: ("paid" | "scripting" | "in_production" | "delivered")[]) {
+    for (const s of steps) {
+      const r = s === "paid" ? await pay(orderId) : await to(orderId, s);
+      expect(r.error, s).toBeNull();
+    }
+  }
 
   it("полный путь draft → … → delivered, каждый шаг в журнале", async () => {
     const orderId = await submitted();
-    for (const s of ["paid", "scripting", "in_production", "delivered"] as const) {
-      const r = await to(orderId, s);
-      expect(r.error, s).toBeNull();
-    }
+    await walk(orderId, ["paid", "scripting", "in_production", "delivered"]);
     const { data: o } = await admin.from("orders").select("status, delivered_at").eq("id", orderId).single();
     expect(o?.status).toBe("delivered");
     expect(o?.delivered_at).not.toBeNull();
@@ -188,7 +194,59 @@ describe("переходы статусов", () => {
     expect((await to(draft, "cancelled")).error?.message).toBe("transition_not_allowed");
 
     const done = await submitted();
-    for (const s of ["paid", "scripting", "in_production", "delivered"] as const) await to(done, s);
+    await walk(done, ["paid", "scripting", "in_production", "delivered"]);
     expect((await to(done, "cancelled")).error?.message).toBe("transition_not_allowed");
+  });
+});
+
+describe("отметка оплаты", () => {
+  async function submitted() {
+    const { orderId } = await makeOrder(other);
+    expect((await submit(orderId, other.id)).error).toBeNull();
+    return orderId;
+  }
+  const pay = (orderId: string, amount: number, comment?: string) =>
+    admin.rpc("confirm_payment", { p_order_id: orderId, p_amount_kzt: amount, p_actor: other.id, p_comment: comment });
+
+  it("пишет оплату, ставит «Оплачен» и запись в журнал — одним действием", async () => {
+    const orderId = await submitted();
+    const r = await pay(orderId, 45000, "  перевод от Асель  ");
+    expect(r.error).toBeNull();
+    expect(r.data?.status).toBe("paid");
+    const { data: payments } = await admin.from("payments").select("amount_kzt, comment, confirmed_by").eq("order_id", orderId);
+    expect(payments).toEqual([{ amount_kzt: 45000, comment: "перевод от Асель", confirmed_by: other.id }]);
+    const { data: ev } = await admin.from("order_events").select("from_status, to_status, comment").eq("order_id", orderId).order("created_at");
+    expect(ev?.at(-1)).toEqual({ from_status: "awaiting_payment", to_status: "paid", comment: "перевод от Асель" });
+  });
+
+  it("в «Оплачен» без записи об оплате перевести нельзя", async () => {
+    const orderId = await submitted();
+    const r = await admin.rpc("transition_order", { p_order_id: orderId, p_to: "paid", p_actor: other.id });
+    expect(r.error?.message).toBe("payment_required");
+  });
+
+  it("повторная отметка и отметка черновика не пишут оплату", async () => {
+    const orderId = await submitted();
+    expect((await pay(orderId, 45000)).error).toBeNull();
+    expect((await pay(orderId, 45000)).error?.message).toBe("transition_not_allowed");
+    const draft = (await makeOrder(other)).orderId;
+    expect((await pay(draft, 45000)).error?.message).toBe("transition_not_allowed");
+    const { count } = await admin.from("payments").select("id", { count: "exact", head: true }).in("order_id", [orderId, draft]);
+    expect(count).toBe(1);
+  });
+
+  it("сумма должна быть больше нуля", async () => {
+    const orderId = await submitted();
+    expect((await pay(orderId, 0)).error?.message).toBe("invalid_amount");
+    const { data } = await admin.from("orders").select("status").eq("id", orderId).single();
+    expect(data?.status).toBe("awaiting_payment");
+  });
+
+  it("клиент сам отметить оплату не может", async () => {
+    const orderId = await submitted();
+    const r = await other.db.rpc("confirm_payment", { p_order_id: orderId, p_amount_kzt: 1, p_actor: other.id });
+    expect(r.error).not.toBeNull();
+    const { data } = await admin.from("orders").select("status").eq("id", orderId).single();
+    expect(data?.status).toBe("awaiting_payment");
   });
 });

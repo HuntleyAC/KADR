@@ -55,6 +55,15 @@ export default async function OrderPage({ params }: PageProps<"/orders/[id]">) {
         </section>
       )}
 
+      {["paid", "scripting", "in_production"].includes(order.status) && (
+        <p className="rounded-lg bg-zinc-100 px-4 py-3 dark:bg-zinc-900" data-testid="order-note">
+          {settings.turnaround ? t.order.inWork(settings.turnaround) : t.order.inWorkNoTerm}
+        </p>
+      )}
+      {order.status === "cancelled" && (
+        <p className="rounded-lg bg-zinc-100 px-4 py-3 dark:bg-zinc-900" data-testid="order-note">{t.order.cancelled}</p>
+      )}
+
       <OrderSummary
         order={order}
         heroes={heroes}

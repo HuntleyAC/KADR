@@ -1,0 +1,156 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { requireAdmin } from "@/lib/auth/session";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { fieldErrors, type FieldErrors } from "@/lib/orders/schema";
+import { kaspiSchema, paramsSchema, pricesSchema, styleSchema, systemPromptSchema } from "@/lib/admin/settings";
+import type { Json } from "@/lib/supabase/database.types";
+
+// ВСЕ действия админки начинаются с `const user = await requireAdmin();` —
+// до любого обращения к базе секретным ключом. Это проверяет тест
+// src/app/admin/actions.guard.test.ts.
+
+export type AdminFormState = {
+  errors?: FieldErrors;
+  // Коды: "save", "transition_not_allowed", "payment_required", "invalid_amount", "reason_required"
+  formError?: string;
+  saved?: boolean;
+};
+
+const values = (fd: FormData) => Object.fromEntries(fd.entries());
+
+const DB_ERRORS = ["transition_not_allowed", "payment_required", "invalid_amount", "order_not_found"];
+function dbError(message: string): AdminFormState {
+  if (DB_ERRORS.includes(message)) return { formError: message };
+  console.error("admin action failed:", message);
+  return { formError: "save" };
+}
+
+// --- Заказ ------------------------------------------------------------------
+
+export async function confirmPayment(orderId: string, _prev: AdminFormState, fd: FormData): Promise<AdminFormState> {
+  const user = await requireAdmin();
+  const amount = Number(fd.get("amount_kzt"));
+  if (!Number.isInteger(amount) || amount <= 0) return { errors: { amount_kzt: "invalid" } };
+  const comment = String(fd.get("comment") ?? "").trim().slice(0, 500);
+
+  const { error } = await createAdminClient().rpc("confirm_payment", {
+    p_order_id: orderId,
+    p_amount_kzt: amount,
+    p_actor: user.id,
+    p_comment: comment || undefined,
+  });
+  if (error) return dbError(error.message);
+  revalidatePath(`/admin/orders/${orderId}`);
+  return { saved: true };
+}
+
+// Следующий шаг работы: paid → scripting → in_production.
+// «Готов» (delivered) — только загрузкой финального ролика (фаза 6).
+const NEXT_STEP: Partial<Record<string, "scripting" | "in_production">> = {
+  paid: "scripting",
+  scripting: "in_production",
+};
+
+export async function advanceOrder(orderId: string, from: string, _prev: AdminFormState, fd: FormData): Promise<AdminFormState> {
+  const user = await requireAdmin();
+  const to = NEXT_STEP[from];
+  if (!to) return { formError: "transition_not_allowed" };
+  const comment = String(fd.get("comment") ?? "").trim().slice(0, 500);
+
+  const admin = createAdminClient();
+  // Статус мог смениться в другой вкладке — переход разрешаем только из того, что видел админ.
+  const { data: current } = await admin.from("orders").select("status").eq("id", orderId).maybeSingle();
+  if (current?.status !== from) return { formError: "transition_not_allowed" };
+
+  const { error } = await admin.rpc("transition_order", {
+    p_order_id: orderId,
+    p_to: to,
+    p_actor: user.id,
+    p_comment: comment || undefined,
+  });
+  if (error) return dbError(error.message);
+  revalidatePath(`/admin/orders/${orderId}`);
+  return { saved: true };
+}
+
+export async function cancelOrder(orderId: string, _prev: AdminFormState, fd: FormData): Promise<AdminFormState> {
+  const user = await requireAdmin();
+  const reason = String(fd.get("reason") ?? "").trim().slice(0, 500);
+  if (!reason) return { errors: { reason: "required" } };
+
+  const { error } = await createAdminClient().rpc("transition_order", {
+    p_order_id: orderId,
+    p_to: "cancelled",
+    p_actor: user.id,
+    p_comment: reason,
+  });
+  if (error) return dbError(error.message);
+  revalidatePath(`/admin/orders/${orderId}`);
+  return { saved: true };
+}
+
+// --- Справочники ------------------------------------------------------------
+
+// value в settings — NOT NULL, а API превращает JSON null в SQL NULL.
+// Поэтому «не задано» храним пустой строкой: readSettings() читает её как null.
+async function saveSettingRows(rows: { key: string; value: Json }[]): Promise<AdminFormState> {
+  const clean = rows.map((r) => ({ key: r.key, value: r.value ?? "" }));
+  const { error } = await createAdminClient().from("settings").upsert(clean, { onConflict: "key" });
+  if (error) return dbError(error.message);
+  revalidatePath("/admin/settings");
+  return { saved: true };
+}
+
+export async function saveKaspi(_prev: AdminFormState, fd: FormData): Promise<AdminFormState> {
+  await requireAdmin();
+  const r = kaspiSchema.safeParse(values(fd));
+  if (!r.success) return { errors: fieldErrors(r.error) };
+  return saveSettingRows([{ key: "kaspi", value: r.data }]);
+}
+
+export async function saveParams(_prev: AdminFormState, fd: FormData): Promise<AdminFormState> {
+  await requireAdmin();
+  const r = paramsSchema.safeParse(values(fd));
+  if (!r.success) return { errors: fieldErrors(r.error) };
+  return saveSettingRows(Object.entries(r.data).map(([key, value]) => ({ key, value })));
+}
+
+export async function saveSystemPrompt(_prev: AdminFormState, fd: FormData): Promise<AdminFormState> {
+  await requireAdmin();
+  const r = systemPromptSchema.safeParse(values(fd));
+  if (!r.success) return { errors: fieldErrors(r.error) };
+  return saveSettingRows([{ key: "claude_system_prompt", value: r.data.claude_system_prompt }]);
+}
+
+export async function savePrices(_prev: AdminFormState, fd: FormData): Promise<AdminFormState> {
+  await requireAdmin();
+  const r = pricesSchema.safeParse(values(fd));
+  if (!r.success) return { errors: fieldErrors(r.error) };
+  const { error } = await createAdminClient()
+    .from("prices")
+    .upsert([
+      { duration_sec: 30, price_kzt: r.data.price_30 },
+      { duration_sec: 60, price_kzt: r.data.price_60 },
+      { duration_sec: 120, price_kzt: r.data.price_120 },
+    ]);
+  if (error) return dbError(error.message);
+  revalidatePath("/admin/settings");
+  revalidatePath("/");
+  return { saved: true };
+}
+
+// styleId = null — новый стиль. Удаления нет: на стиль ссылаются заказы, его можно выключить.
+export async function saveStyle(styleId: string | null, _prev: AdminFormState, fd: FormData): Promise<AdminFormState> {
+  await requireAdmin();
+  const r = styleSchema.safeParse(values(fd));
+  if (!r.success) return { errors: fieldErrors(r.error) };
+  const admin = createAdminClient();
+  const { error } = styleId
+    ? await admin.from("styles").update(r.data).eq("id", styleId)
+    : await admin.from("styles").insert(r.data);
+  if (error) return dbError(error.message);
+  revalidatePath("/admin/settings");
+  return { saved: true };
+}

@@ -1,6 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
+import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -21,6 +23,8 @@ import {
 } from "@/lib/orders/schema";
 import { LAST_STEP } from "@/lib/orders/steps";
 import type { Database } from "@/lib/supabase/database.types";
+import { notifyAdmin } from "@/lib/notify/telegram";
+import { newOrderMessage } from "@/lib/notify/new-order-message";
 
 type OrderPatch = Database["public"]["Tables"]["orders"]["Update"];
 
@@ -223,7 +227,7 @@ export async function submitOrder(orderId: string): Promise<FormState> {
   if (own.status !== "draft") redirect(`/orders/${orderId}`);
 
   const admin = createAdminClient();
-  const { error } = await admin.rpc("transition_order", {
+  const { data: order, error } = await admin.rpc("transition_order", {
     p_order_id: orderId,
     p_to: "awaiting_payment",
     p_actor: user.id,
@@ -233,5 +237,24 @@ export async function submitOrder(orderId: string): Promise<FormState> {
     console.error("submitOrder failed:", error.message);
     return { formError: "save" };
   }
+
+  // Уведомление админу — после ответа клиенту: не задерживает и не ломает оформление.
+  const h = await headers();
+  const origin = h.get("origin") ?? `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
+  after(async () => {
+    const { data: style } = order.style_id
+      ? await admin.from("styles").select("name").eq("id", order.style_id).maybeSingle()
+      : { data: null };
+    await notifyAdmin(
+      newOrderMessage({
+        id: order.id,
+        number: order.number,
+        priceKzt: order.price_kzt,
+        durationSec: order.duration_sec,
+        styleName: style?.name ?? null,
+        origin,
+      }),
+    );
+  });
   redirect(`/orders/${orderId}`);
 }

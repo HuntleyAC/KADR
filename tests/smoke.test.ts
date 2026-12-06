@@ -36,6 +36,7 @@ const userIds: string[] = [];
 const signOuts: Array<() => Promise<unknown>> = [];
 
 let server: ChildProcess;
+let testOrder: { id: string; number: number };
 let serverLog = "";
 const cookies: Record<"client" | "admin", string> = { client: "", admin: "" };
 
@@ -102,7 +103,14 @@ async function realAdminCookie(): Promise<string> {
 
 async function get(path: string, cookie = "") {
   const res = await fetch(BASE + path, { headers: cookie ? { cookie } : {}, redirect: "manual" });
-  return { status: res.status, location: res.headers.get("location") ?? "", html: await res.text() };
+  return { status: res.status, location: res.headers.get("location") ?? "", type: res.headers.get("content-type") ?? "", html: await res.text() };
+}
+
+// Заказы временных пользователей удаляем до самих пользователей (orders → users: restrict).
+async function deleteUsers(ids: string[]) {
+  if (!ids.length) return;
+  await admin.from("orders").delete().in("user_id", ids);
+  for (const id of ids) await admin.auth.admin.deleteUser(id);
 }
 
 async function waitForServer() {
@@ -121,7 +129,7 @@ async function waitForServer() {
 async function cleanupStale() {
   const { data } = await admin.auth.admin.listUsers({ perPage: 1000 });
   for (const u of data?.users ?? []) {
-    if (u.email?.startsWith("smoke-test-")) await admin.auth.admin.deleteUser(u.id);
+    if (u.email?.startsWith("smoke-test-")) await deleteUsers([u.id]);
   }
 }
 
@@ -130,11 +138,19 @@ beforeAll(async () => {
   cookies.client = await tempUserCookie(clientEmail);
   cookies.admin = await realAdminCookie();
 
+  // Черновик временного клиента — для карточки заказа в админке.
+  const order = await admin.from("orders").insert({ user_id: userIds[0], occasion: "birthday" }).select("id, number").single();
+  if (order.error) throw order.error;
+  testOrder = order.data;
+  const hero = await admin.from("heroes").insert({ order_id: testOrder.id, name: "Смоук-Герой", role: "me" });
+  if (hero.error) throw hero.error;
+
   server = spawn("npx", ["next", "dev", "-p", String(PORT)], {
     // ADMIN_EMAILS не подменяем: проверяем настоящую настройку из .env.local.
     // ORDERS_OPEN=false — проверяем режим «до запуска», как на продакшене сейчас.
     // Открытый режим проходит e2e (playwright.config.ts).
-    env: { ...process.env, NEXT_DIST_DIR: ".next-smoke", ORDERS_OPEN: "false" },
+    // Telegram выключен: тесты не шлют уведомления владельцу.
+    env: { ...process.env, NEXT_DIST_DIR: ".next-smoke", ORDERS_OPEN: "false", TELEGRAM_BOT_TOKEN: "" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   server.stdout?.on("data", (d) => (serverLog += d));
@@ -145,7 +161,7 @@ beforeAll(async () => {
 afterAll(async () => {
   server?.kill("SIGTERM");
   for (const signOut of signOuts) await signOut();
-  for (const id of userIds) await admin.auth.admin.deleteUser(id);
+  await deleteUsers(userIds);
 });
 
 describe("гость", () => {
@@ -231,6 +247,16 @@ describe("клиент после входа", () => {
     expect(r.html).not.toContain("Вы вошли как");
     expect(r.status).toBe(404);
   });
+
+  it("ни одна страница админки и выгрузка CSV ему не открываются (404)", async () => {
+    for (const path of ["/admin/settings", "/admin/waitlist", "/admin/waitlist/csv", `/admin/orders/${testOrder.id}`, "/admin?status=all"]) {
+      const r = await get(path, cookies.client);
+      expect(r.status, path).toBe(404);
+      expect(r.html, path).not.toContain("Смоук-Герой");
+      expect(r.html, path).not.toContain("Реквизиты Kaspi");
+      expect(r.type, path).not.toContain("text/csv");
+    }
+  });
 });
 
 describe("админ после входа", () => {
@@ -245,6 +271,45 @@ describe("админ после входа", () => {
     expect(r.status).toBe(200);
     expect(r.html).toContain("Вы вошли как");
     expect(r.html).toContain(adminEmail);
+  });
+
+  it("видит список заказов с фильтрами", async () => {
+    const r = await get("/admin?status=all", cookies.admin);
+    expect(r.status).toBe(200);
+    expect(r.html).toContain("В работе");
+    expect(r.html).toContain(`KADR-${testOrder.number}`);
+  });
+
+  it("открывает карточку заказа", async () => {
+    const r = await get(`/admin/orders/${testOrder.id}`, cookies.admin);
+    expect(r.status).toBe(200);
+    expect(r.html).toContain(`Заказ KADR-${testOrder.number}`);
+    expect(r.html).toContain("Смоук-Герой");
+    expect(r.html).toContain("Черновик: клиент ещё заполняет мастер");
+  });
+
+  it("несуществующий заказ в админке — 404", async () => {
+    const r = await get("/admin/orders/00000000-0000-0000-0000-000000000000", cookies.admin);
+    expect(r.html).not.toContain("Заказ KADR-");
+    expect(r.html).toContain("NEXT_HTTP_ERROR_FALLBACK;404");
+  });
+
+  it("открывает справочники", async () => {
+    const r = await get("/admin/settings", cookies.admin);
+    expect(r.status).toBe(200);
+    for (const text of ["Реквизиты Kaspi", "Цены, ₸", "Параметры", "Стили", "Pixar-3D анимация", "Системный промпт Claude"]) {
+      expect(r.html, text).toContain(text);
+    }
+  });
+
+  it("открывает лист ожидания и скачивает CSV", async () => {
+    const page = await get("/admin/waitlist", cookies.admin);
+    expect(page.status).toBe(200);
+    expect(page.html).toContain("За 7 дней");
+    const csv = await get("/admin/waitlist/csv", cookies.admin);
+    expect(csv.status).toBe(200);
+    expect(csv.type).toContain("text/csv");
+    expect(csv.html.replace(/^\uFEFF/, "").split("\r\n")[0]).toBe("email,created_at");
   });
 
   it("при закрытых заказах может начать заказ", async () => {

@@ -17,7 +17,9 @@
     "typecheck": "next typegen && tsc --noEmit",
     "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run test:rls && npm run test:smoke && npm run test:e2e",
     "check:prod": "node --env-file=.env.local scripts/check-prod.mjs",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "telegram:chat-id": "node --env-file=.env.local scripts/telegram-chat-id.mjs",
+    "telegram:test": "node --env-file=.env.local scripts/telegram-test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

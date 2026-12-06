@@ -24,6 +24,23 @@ const verified = await ssr.auth.verifyOtp({ token_hash: link.data.properties.has
 if (verified.error) throw verified.error;
 const cookie = [...jar].map(([n, v]) => `${n}=${v}`).join("; ");
 
+// Временный клиент (не админ) — проверить, что админка отдаёт ему настоящий 404.
+// Удаляется в конце.
+const clientEmail = `prod-check-${crypto.randomUUID()}@example.com`;
+const clientPassword = `${crypto.randomUUID()}Aa1!`;
+const created = await admin.auth.admin.createUser({ email: clientEmail, password: clientPassword, email_confirm: true });
+if (created.error) throw created.error;
+const clientJar = new Map();
+const clientSsr = createServerClient(url, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
+  cookies: {
+    getAll: () => [...clientJar].map(([name, value]) => ({ name, value })),
+    setAll: (list) => list.forEach(({ name, value }) => (value ? clientJar.set(name, value) : clientJar.delete(name))),
+  },
+});
+const clientSignIn = await clientSsr.auth.signInWithPassword({ email: clientEmail, password: clientPassword });
+if (clientSignIn.error) throw clientSignIn.error;
+const clientCookie = [...clientJar].map(([n, v]) => `${n}=${v}`).join("; ");
+
 const results = [];
 async function check(name, path, cookieHeader, test) {
   const res = await fetch(site + path, { headers: cookieHeader ? { cookie: cookieHeader } : {}, redirect: "manual" });
@@ -39,8 +56,15 @@ try {
   await check("админ: сайт узнаёт сессию", "/", cookie, (r, h) => h.includes(email) && h.includes("Выйти"));
   await check("админ: в шапке есть «Админка» (ADMIN_EMAILS на хостинге верный)", "/", cookie, (r, h) => h.includes('href="/admin"'));
   await check("админ: /admin открывается", "/admin", cookie, (r, h) => h.includes("Вы вошли как"));
+  await check("админ: справочники открываются", "/admin/settings", cookie, (r, h) => r.status === 200 && h.includes("Реквизиты Kaspi"));
+  await check("админ: лист ожидания выгружается в CSV", "/admin/waitlist/csv", cookie, (r, h) =>
+    r.status === 200 && (r.headers.get("content-type") || "").includes("text/csv") && h.replace(/^\uFEFF/, "").startsWith("email,created_at"));
+  await check("клиент: /admin — настоящий 404", "/admin", clientCookie, (r, h) => r.status === 404 && !h.includes("Вы вошли как"));
+  await check("клиент: CSV листа ожидания — 404", "/admin/waitlist/csv", clientCookie, (r) => r.status === 404);
 } finally {
   await ssr.auth.signOut({ scope: "local" });
+  await clientSsr.auth.signOut({ scope: "local" });
+  await admin.auth.admin.deleteUser(created.data.user.id);
 }
 
 const failed = results.filter((ok) => !ok).length;

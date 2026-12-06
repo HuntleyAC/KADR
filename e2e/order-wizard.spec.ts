@@ -6,11 +6,12 @@
  * Падает и на ошибках в консоли браузера, и на ошибках в логе next dev.
  * Запуск: npm run test:e2e
  */
-import { expect, test, type BrowserContext } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { createServerClient } from "@supabase/ssr";
 
 import { readFileSync } from "node:fs";
 import { admin, png, testUsers } from "../tests/helpers";
+import { parseAdminEmails } from "../src/lib/auth/admin-emails";
 
 const users = testUsers("e2e-test");
 const browserErrors: string[] = [];
@@ -35,6 +36,35 @@ async function signIn(context: BrowserContext) {
   return user;
 }
 
+// Сессия НАСТОЯЩЕГО админа из ADMIN_EMAILS (как в smoke-тесте): письмо не уходит,
+// в конце закрывается только эта сессия.
+const adminSignOuts: Array<() => Promise<unknown>> = [];
+async function signInAdmin(browser: Browser): Promise<Page> {
+  const { data } = await admin.auth.admin.listUsers({ perPage: 1000 });
+  const emails = parseAdminEmails(process.env.ADMIN_EMAILS);
+  const user = data.users.find((u) => u.email && emails.includes(u.email.toLowerCase()) && u.email_confirmed_at);
+  if (!user?.email) throw new Error("Нет подтверждённого пользователя из ADMIN_EMAILS — войдите на сайт с этим адресом.");
+  const jar = new Map<string, string>();
+  const ssr = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
+    cookies: {
+      getAll: () => [...jar].map(([name, value]) => ({ name, value })),
+      setAll: (list) => list.forEach(({ name, value }) => (value ? jar.set(name, value) : jar.delete(name))),
+    },
+  });
+  const link = await admin.auth.admin.generateLink({ type: "magiclink", email: user.email });
+  if (link.error) throw link.error;
+  const verified = await ssr.auth.verifyOtp({ token_hash: link.data.properties.hashed_token, type: "magiclink" });
+  if (verified.error) throw verified.error;
+  adminSignOuts.push(() => ssr.auth.signOut({ scope: "local" }));
+  const context = await browser.newContext({ baseURL: test.info().project.use.baseURL, locale: "ru-RU" });
+  await context.addCookies([...jar].map(([name, value]) => ({ name, value, domain: "localhost", path: "/", sameSite: "Lax" as const })));
+  return context.newPage();
+}
+
+test.afterAll(async () => {
+  for (const signOut of adminSignOuts) await signOut();
+});
+
 test.beforeAll(async () => {
   await users.cleanupStale();
 });
@@ -43,7 +73,7 @@ test.afterAll(async () => {
   await users.cleanup();
 });
 
-test("клиент создаёт заказ с фото и видит цену и реквизиты", async ({ page, context }) => {
+test("клиент создаёт заказ с фото, админ отмечает оплату и меняет статус", async ({ page, context, browser }) => {
   // Next.js 16 хранит скрытые копии открытых ранее страниц (для мгновенного
   // «назад»), поэтому ищем только в видимом <main> текущей страницы.
   const main = () => page.getByRole("main");
@@ -163,6 +193,78 @@ test("клиент создаёт заказ с фото и видит цену 
   // Оформленный заказ больше не редактируется: шаг мастера уводит на страницу заказа
   await page.goto(`/orders/${orderId}/step/1`);
   await expect(page).toHaveURL(new RegExp(`/orders/${orderId}$`));
+
+  // Админ: отмечает оплату, переводит в работу; клиент видит новый статус.
+  const adminPage = await signInAdmin(browser);
+  adminPage.on("console", (m) => {
+    if (m.type() === "error") browserErrors.push(`[админ] ${m.text()}`);
+  });
+  adminPage.on("pageerror", (e) => browserErrors.push(`[админ] ${e.message}`));
+  const adminMain = () => adminPage.getByRole("main");
+
+  const { data: numbered } = await admin.from("orders").select("number").eq("id", orderId).single();
+  await adminPage.goto("/admin");
+  await adminMain().getByRole("link", { name: `KADR-${numbered!.number}`, exact: true }).click();
+  await expect(adminPage).toHaveURL(new RegExp(`/admin/orders/${orderId}$`));
+  const status = adminMain().getByTestId("admin-order-status");
+  await expect(status).toHaveText("Ждёт оплаты");
+  await expect(adminMain()).toContainText("Асель");
+  await expect(adminMain()).toContainText(user.email);
+
+  const payForm = adminMain().getByTestId("pay-form");
+  await expect(payForm.getByLabel("Сумма, ₸")).toHaveValue("45000");
+  await payForm.getByLabel("Комментарий (необязательно)").fill("e2e: перевод получен");
+  await payForm.getByRole("button", { name: "Оплата получена" }).click();
+  await expect(status).toHaveText("Оплачен");
+  await expect(adminMain().getByTestId("payments")).toContainText(/45\s000 ₸/);
+  await expect(adminMain().getByTestId("events")).toContainText("e2e: перевод получен");
+
+  await adminMain().getByRole("button", { name: "Перевести в «Пишем сценарий»" }).click();
+  await expect(status).toHaveText("Пишем сценарий");
+
+  await page.reload();
+  await expect(main().getByTestId("order-status")).toHaveText("Пишем сценарий");
+  await expect(main().getByTestId("order-note")).toContainText("Оплата получена");
+
+  // Отмена: без причины нельзя; с причиной — «Отменён», клиент видит сообщение.
+  adminPage.on("dialog", (d) => void d.accept());
+  const cancelForm = adminMain().getByTestId("cancel-form");
+  await cancelForm.getByRole("button", { name: "Отменить заказ" }).click();
+  await expect(cancelForm.getByRole("alert")).toContainText("Причина");
+  await cancelForm.getByLabel("Причина (видна только в журнале)").fill("e2e: проверка отмены");
+  await cancelForm.getByRole("button", { name: "Отменить заказ" }).click();
+  await expect(status).toHaveText("Отменён");
+  await expect(adminMain().getByTestId("cancel-form")).toHaveCount(0);
+
+  await page.reload();
+  await expect(main().getByTestId("order-status")).toHaveText("Отменён");
+  await expect(main().getByTestId("order-note")).toContainText("Заказ отменён");
+
+  const { data: events } = await admin.from("order_events").select("to_status").eq("order_id", orderId).order("created_at");
+  expect(events?.map((e) => e.to_status)).toEqual(["awaiting_payment", "paid", "scripting", "cancelled"]);
+
+  // Справочники: сохранение без изменений проходит и ничего не меняет.
+  await adminPage.goto("/admin/settings");
+  const prices = adminMain().getByTestId("prices-form");
+  await expect(prices.getByLabel("60 секунд")).toHaveValue("45000");
+  await prices.getByRole("button", { name: "Сохранить" }).click();
+  await expect(prices.getByRole("status")).toHaveText("Сохранено");
+  // Неверное значение — понятная ошибка, в базу не попадает.
+  const params = adminMain().getByTestId("params-form");
+  const takes = params.getByLabel("Дублей видео на сцену");
+  const takesBefore = await takes.inputValue();
+  await takes.evaluate((el: HTMLInputElement) => {
+    el.removeAttribute("min");
+    el.value = "0";
+  });
+  await params.getByRole("button", { name: "Сохранить" }).click();
+  await expect(params.getByRole("alert")).toContainText("Дублей видео на сцену");
+  const { data: takesRow } = await admin.from("settings").select("value").eq("key", "default_video_takes").single();
+  expect(String(takesRow?.value)).toBe(takesBefore);
+
+  // Лист ожидания открывается.
+  await adminPage.goto("/admin/waitlist");
+  await expect(adminMain().getByTestId("waitlist-total")).toBeVisible();
 
   expect(browserErrors, "ошибки в консоли браузера").toEqual([]);
 });
