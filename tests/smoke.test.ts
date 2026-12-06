@@ -1,11 +1,16 @@
 /**
  * Дымовая проверка сайта «глазами» трёх пользователей: гость, клиент, админ.
  *
- * Запускает отдельный `next dev` (своя папка сборки .next-smoke, свой порт),
- * создаёт временного пользователя, входит за него и открывает страницы с его
- * cookie — как браузер после входа по ссылке. Проверяет коды ответов и
- * содержимое, а главное — что в логе сервера нет ошибок рендеринга
- * (вроде «Date.now() while prerendering»), которые видны только у вошедшего.
+ * Запускает отдельный `next dev` (своя папка сборки .next-smoke, свой порт)
+ * с НАСТОЯЩИМ ADMIN_EMAILS из .env.local и открывает страницы с cookie
+ * настоящих сессий — как браузер после входа по ссылке:
+ *   - клиент — временный пользователь smoke-test-…@example.com (удаляется);
+ *   - админ — ваш настоящий пользователь из ADMIN_EMAILS. Сессия создаётся
+ *     через админский API (generateLink + verifyOtp), письмо НЕ отправляется,
+ *     после теста сессия закрывается. Если такого пользователя нет — тест
+ *     падает с объяснением: значит, в админку вы бы не попали.
+ * Проверяет коды ответов, содержимое и что в логе сервера нет ошибок
+ * рендеринга (вроде «Date.now() while prerendering»).
  *
  * Запуск: npm run test:smoke
  */
@@ -14,6 +19,7 @@ import { createClient } from "@supabase/supabase-js";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { parseAdminEmails } from "@/lib/auth/admin-emails";
 
 const PORT = 3210;
 const BASE = `http://localhost:${PORT}`;
@@ -24,21 +30,18 @@ const secretKey = process.env.SUPABASE_SECRET_KEY!;
 const admin = createClient(url, secretKey, { auth: { persistSession: false } });
 const runId = randomUUID().slice(0, 8);
 const clientEmail = `smoke-test-${runId}-client@example.com`;
-const adminEmail = `smoke-test-${runId}-admin@example.com`;
+const realAdminEmails = parseAdminEmails(process.env.ADMIN_EMAILS);
+let adminEmail = "";
 const userIds: string[] = [];
+const signOuts: Array<() => Promise<unknown>> = [];
 
 let server: ChildProcess;
 let serverLog = "";
 const cookies: Record<"client" | "admin", string> = { client: "", admin: "" };
 
-// Создаёт подтверждённого пользователя и возвращает cookie сессии
-// ровно в том виде, в каком их ставит сайт после входа.
-async function sessionCookie(email: string): Promise<string> {
-  const password = `${randomUUID()}Aa1!`;
-  const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
-  if (error) throw error;
-  userIds.push(data.user.id);
-
+// Клиент Supabase, который складывает cookie сессии в «банку» — ровно в том
+// виде, в каком их ставит сайт после входа.
+function cookieJarClient() {
   const jar = new Map<string, string>();
   const ssr = createServerClient(url, publishableKey, {
     cookies: {
@@ -46,9 +49,55 @@ async function sessionCookie(email: string): Promise<string> {
       setAll: (list) => list.forEach(({ name, value }) => (value ? jar.set(name, value) : jar.delete(name))),
     },
   });
+  const header = () => [...jar].map(([n, v]) => `${n}=${v}`).join("; ");
+  return { ssr, header };
+}
+
+// Временный подтверждённый пользователь (удаляется после теста).
+async function tempUserCookie(email: string): Promise<string> {
+  const password = `${randomUUID()}Aa1!`;
+  const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+  if (error) throw error;
+  userIds.push(data.user.id);
+
+  const { ssr, header } = cookieJarClient();
   const signIn = await ssr.auth.signInWithPassword({ email, password });
   if (signIn.error) throw signIn.error;
-  return [...jar].map(([n, v]) => `${n}=${v}`).join("; ");
+  return header();
+}
+
+// Сессия НАСТОЯЩЕГО админа из ADMIN_EMAILS — как после перехода по ссылке
+// из письма, но без письма. Пользователя не создаёт.
+async function realAdminCookie(): Promise<string> {
+  if (realAdminEmails.length === 0) {
+    throw new Error("ADMIN_EMAILS в .env.local пуст — в админку не попадёт никто.");
+  }
+  const { data, error } = await admin.auth.admin.listUsers({ perPage: 1000 });
+  if (error) throw error;
+  const known = data.users.filter((u) => !u.email?.match(/^(rls|smoke)-test-/));
+  const user = known.find((u) => u.email && realAdminEmails.includes(u.email.toLowerCase()));
+  if (!user?.email) {
+    const mask = (e = "") => e.replace(/^(.{2})[^@]*/, "$1•••");
+    throw new Error(
+      `Ни один адрес из ADMIN_EMAILS (${realAdminEmails.map(mask).join(", ")}) ` +
+        `не найден среди пользователей Supabase (${known.map((u) => mask(u.email)).join(", ") || "нет"}). ` +
+        `Войдите на сайт с адресом из ADMIN_EMAILS или исправьте ADMIN_EMAILS.`,
+    );
+  }
+  if (!user.email_confirmed_at) throw new Error("У админа не подтверждён email — requireAdmin() его не пустит.");
+
+  const link = await admin.auth.admin.generateLink({ type: "magiclink", email: user.email });
+  if (link.error) throw link.error;
+  const { ssr, header } = cookieJarClient();
+  const verified = await ssr.auth.verifyOtp({
+    token_hash: link.data.properties.hashed_token,
+    type: "magiclink",
+  });
+  if (verified.error) throw verified.error;
+  // Закрыть только эту сессию — остальные ваши входы не трогаем.
+  signOuts.push(() => ssr.auth.signOut({ scope: "local" }));
+  adminEmail = user.email;
+  return header();
 }
 
 async function get(path: string, cookie = "") {
@@ -78,16 +127,12 @@ async function cleanupStale() {
 
 beforeAll(async () => {
   await cleanupStale();
-  cookies.client = await sessionCookie(clientEmail);
-  cookies.admin = await sessionCookie(adminEmail);
+  cookies.client = await tempUserCookie(clientEmail);
+  cookies.admin = await realAdminCookie();
 
   server = spawn("npx", ["next", "dev", "-p", String(PORT)], {
-    env: {
-      ...process.env,
-      NEXT_DIST_DIR: ".next-smoke",
-      // Для проверки админом назначаем только временного пользователя.
-      ADMIN_EMAILS: adminEmail,
-    },
+    // ADMIN_EMAILS не подменяем: проверяем настоящую настройку из .env.local.
+    env: { ...process.env, NEXT_DIST_DIR: ".next-smoke" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   server.stdout?.on("data", (d) => (serverLog += d));
@@ -97,6 +142,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   server?.kill("SIGTERM");
+  for (const signOut of signOuts) await signOut();
   for (const id of userIds) await admin.auth.admin.deleteUser(id);
 });
 
