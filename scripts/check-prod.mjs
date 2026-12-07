@@ -71,6 +71,15 @@ try {
   await check("клиент: опрос генераций — 404", "/admin/orders/00000000-0000-4000-8000-000000000000/generations", clientCookie, (r) => r.status === 404, {
     method: "POST",
   });
+  // Карточка заказа в работе: блок генераций рендерится без ошибок; без ключа — «Higgsfield не настроен».
+  const { data: inWork } = await admin.from("orders").select("id").in("status", ["paid", "scripting", "in_production"]).limit(1).maybeSingle();
+  if (inWork) {
+    await check("админ: карточка заказа в работе с блоком «Кадры и видео»", `/admin/orders/${inWork.id}`, cookie, (r, h) => {
+      const ok = r.status === 200 && h.includes("Кадры и видео") && !h.includes("from the server but");
+      console.log(`  Higgsfield на хостинге: ${h.includes("Higgsfield не настроен") ? "не настроен (нет HIGGSFIELD_API_KEY)" : "ключ есть"}`);
+      return ok;
+    });
+  }
   // 401 — и без секрета на хостинге (webhook выключен), и с ним (подписи нет).
   await check("webhook Higgsfield без подписи — 401", "/api/higgsfield/webhook", "", (r) => r.status === 401, {
     method: "POST",
