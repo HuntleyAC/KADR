@@ -10,7 +10,7 @@ export function SubmitButton({ children, pending: pendingText, className = "" }:
     <button
       type="submit"
       disabled={pending}
-      className={`rounded-lg bg-foreground px-6 py-3 font-medium text-background disabled:opacity-50 ${className}`}
+      className={`btn btn-primary ${className}`}
     >
       {pending ? (pendingText ?? t.wizard.saving) : children}
     </button>
@@ -61,7 +61,7 @@ export function ChoiceCards({
       {options.map((o) => (
         <label
           key={o.value}
-          className="flex cursor-pointer items-start gap-3 rounded-xl border border-zinc-300 p-4 has-[:checked]:border-foreground has-[:checked]:ring-2 has-[:checked]:ring-foreground dark:border-zinc-700"
+          className="flex cursor-pointer items-start gap-3 rounded-2xl border border-zinc-300 bg-surface/60 p-4 transition-colors hover:border-zinc-400 has-[:checked]:border-accent has-[:checked]:bg-accent/10 has-[:checked]:ring-1 has-[:checked]:ring-accent dark:border-zinc-700"
         >
           <input type="radio" name={name} value={o.value} defaultChecked={defaultValue === o.value} className="mt-1" />
           <span>

@@ -36,7 +36,7 @@ export default async function NewOrderPage() {
           <h2 className="text-xl font-semibold">{t.orders.drafts}</h2>
           <ul className="flex flex-col gap-2">
             {drafts.map((d) => (
-              <li key={d.id} className="flex items-center justify-between rounded-lg border border-zinc-200 px-4 py-3 dark:border-zinc-800">
+              <li key={d.id} className="card flex items-center justify-between px-4 py-3">
                 <span>
                   {t.orders.draftTitle} · {d.occasion ? t.orders.occasion[d.occasion] : "—"}
                   <span className="ml-2 text-sm text-zinc-500">{new Date(d.created_at).toLocaleDateString("ru-RU")}</span>

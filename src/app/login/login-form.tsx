@@ -33,7 +33,7 @@ export function LoginForm({ next, linkError }: { next: string; linkError: boolea
       <button
         type="submit"
         disabled={pending || state.status === "sent"}
-        className="rounded-lg bg-foreground px-4 py-3 font-medium text-background disabled:opacity-50"
+        className="btn btn-primary"
       >
         {pending ? t.login.sending : t.login.submit}
       </button>

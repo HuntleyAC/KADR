@@ -145,7 +145,7 @@ export function Chat({ orderId, messages, enabled }: { orderId: string; messages
           <button
             type="submit"
             disabled={sending || !text.trim()}
-            className="w-fit rounded-lg bg-foreground px-6 py-3 font-medium text-background disabled:opacity-50"
+            className="btn btn-primary w-fit"
           >
             {sending ? c.sending : c.send}
           </button>
@@ -161,7 +161,7 @@ function Bubble({ role, text, testId }: { role: string; text: string; testId?: s
     <li className={`flex flex-col gap-1 ${mine ? "items-end" : ""}`} data-testid={testId ?? (mine ? "chat-user" : "chat-claude")}>
       <span className="text-xs text-zinc-500">{mine ? c.you : c.claude}</span>
       {mine ? (
-        <p className="max-w-[90%] whitespace-pre-wrap rounded-lg bg-foreground px-3 py-2 text-background">{text}</p>
+        <p className="max-w-[90%] whitespace-pre-wrap rounded-lg border border-line-strong bg-surface-2 px-3 py-2">{text}</p>
       ) : (
         // Ответы Claude — в Markdown (заголовки, **жирный**, списки, таблицы).
         <div className="max-w-[90%] rounded-lg bg-zinc-100 px-3 py-2 dark:bg-zinc-900">

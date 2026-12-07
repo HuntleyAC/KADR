@@ -26,7 +26,7 @@ export function WizardShell({
                 href={`/orders/${orderId}/step/${i + 1}`}
                 title={label}
                 aria-current={i + 1 === step ? "step" : undefined}
-                className={`block h-1.5 rounded-full ${i + 1 <= step ? "bg-foreground" : "bg-zinc-200 dark:bg-zinc-800"}`}
+                className={`block h-1.5 rounded-full ${i + 1 <= step ? "bg-accent" : "bg-zinc-200 dark:bg-zinc-800"}`}
               >
                 <span className="sr-only">{label}</span>
               </Link>
@@ -35,7 +35,7 @@ export function WizardShell({
         </ol>
       </nav>
       <header className="flex flex-col gap-2">
-        <h1 className="text-3xl font-semibold">{title}</h1>
+        <h1 className="text-3xl sm:text-4xl">{title}</h1>
         {lead && <p className="text-zinc-600 dark:text-zinc-400">{lead}</p>}
       </header>
       {children}

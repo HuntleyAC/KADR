@@ -18,6 +18,7 @@
     "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run test:rls && npm run test:smoke && npm run test:e2e",
     "check:prod": "node --env-file=.env.local scripts/check-prod.mjs",
     "test:e2e": "playwright test",
+    "screenshots": "playwright test -c scripts/screenshots/playwright.config.ts",
     "telegram:chat-id": "node --env-file=.env.local scripts/telegram-chat-id.mjs",
     "telegram:test": "node --env-file=.env.local scripts/telegram-test.mjs",
     "test:claude": "vitest run --silent=false tests/claude.live.test.ts",

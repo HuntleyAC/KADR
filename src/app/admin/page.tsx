@@ -36,7 +36,7 @@ export default async function AdminOrdersPage({ searchParams }: PageProps<"/admi
             href={f.value === "active" ? "/admin" : `/admin?status=${f.value}`}
             aria-current={f.value === filter ? "page" : undefined}
             className={`rounded-full border px-3 py-1 ${
-              f.value === filter ? "border-foreground bg-foreground text-background" : "border-zinc-300 dark:border-zinc-700"
+              f.value === filter ? "border-accent bg-accent text-on-accent" : "border-zinc-300 dark:border-zinc-700"
             }`}
           >
             {f.label} · {f.count}

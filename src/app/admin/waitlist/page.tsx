@@ -23,7 +23,7 @@ export default async function AdminWaitlistPage() {
         </div>
       </dl>
       {/* Обычная ссылка (не Link): файл отдаёт route handler. */}
-      <a href="/admin/waitlist/csv" download className="w-fit rounded-lg border border-zinc-300 px-4 py-2 dark:border-zinc-700">
+      <a href="/admin/waitlist/csv" download className="btn btn-secondary w-fit">
         {w.csv}
       </a>
       {entries.length === 0 ? (

@@ -12,7 +12,7 @@ export default async function OrdersPage() {
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-6 py-10">
       <div className="flex items-center justify-between gap-4">
         <h1 className="text-3xl font-semibold">{t.orders.listTitle}</h1>
-        <Link href="/orders/new" className="rounded-lg bg-foreground px-4 py-2 font-medium text-background">
+        <Link href="/orders/new" className="btn btn-primary shrink-0 whitespace-nowrap">
           {t.home.cta}
         </Link>
       </div>
@@ -24,7 +24,7 @@ export default async function OrdersPage() {
             <li key={o.id}>
               <Link
                 href={`/orders/${o.id}`}
-                className="flex items-center justify-between gap-4 rounded-lg border border-zinc-200 px-4 py-3 hover:border-zinc-400 dark:border-zinc-800"
+                className="card flex items-center justify-between gap-4 px-4 py-3 transition-colors hover:border-accent"
               >
                 <span className="flex flex-col">
                   <span className="font-medium">

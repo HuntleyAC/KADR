@@ -11,7 +11,7 @@ import { joinWaitlist, type WaitlistState } from "@/app/waitlist/actions";
 export function Waitlist({ defaultEmail }: { defaultEmail?: string }) {
   const [state, action] = useActionState<WaitlistState, FormData>(joinWaitlist, {});
   return (
-    <section className="flex w-full max-w-md flex-col gap-4 rounded-2xl border border-zinc-200 p-6 text-left dark:border-zinc-800" data-testid="waitlist">
+    <section className="card flex w-full max-w-md flex-col gap-4 p-6 text-left" data-testid="waitlist">
       <h2 className="text-2xl font-semibold">{t.waitlist.title}</h2>
       <p className="text-zinc-600 dark:text-zinc-400">{t.waitlist.lead}</p>
       {state.done ? (

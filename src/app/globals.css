@@ -1,25 +1,213 @@
 @import "tailwindcss";
 
+/* Сайт всегда тёмный («тёплый кинозал»): варианты dark: в разметке включены всегда
+   (у <html> класс dark), светлые классы рядом с ними просто не действуют. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ---------------------------------------------------------------------------
+   Токены. Стиль меняется только здесь — его подхватывают все страницы.
+   Контраст по WCAG (нужно ≥ 4.5:1) на --bg / --surface:
+     --text 15.8 / 14.6 · --muted 8.2 / 7.6 · --accent 5.9 / 5.5 · --danger 7.7 / 7.2;
+     текст --on-accent на кнопке --accent — 5.9.
+   --------------------------------------------------------------------------- */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #15131f;
+  --surface: #1d1a2a;
+  --surface-2: #262236;
+  --line: #34304a;
+  --line-strong: #4a4561;
+  --text: #f3ede4;
+  --muted: #b3aca2;
+  --accent: #ff5a36;
+  --accent-hover: #ff7454;
+  --on-accent: #15131f;
+  --danger: #ff8478;
+  --radius-card: 1rem;
+  color-scheme: dark;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-inter);
-}
+  --color-background: var(--bg);
+  --color-foreground: var(--text);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-on-accent: var(--on-accent);
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --font-sans: var(--font-inter);
+  --font-display: var(--font-display-serif);
+
+  /* Серая шкала Tailwind (zinc) — в тёплые тона темы: фон, поверхности, линии, приглушённый
+     текст. Так существующие классы (border-zinc-800, text-zinc-500…) везде получают единый стиль. */
+  --color-zinc-50: var(--surface);
+  --color-zinc-100: var(--surface);
+  --color-zinc-200: var(--line);
+  /* zinc-300 в разметке — только текст тёмной темы (dark:text-zinc-300), поэтому светлый. */
+  --color-zinc-300: #ddd6cb;
+  --color-zinc-400: #c9c2b7;
+  --color-zinc-500: var(--muted);
+  --color-zinc-600: var(--muted);
+  --color-zinc-700: var(--line-strong);
+  --color-zinc-800: var(--line);
+  --color-zinc-900: var(--surface);
+  --color-zinc-950: var(--bg);
+
+  /* Ошибки — светлее стандартного красного, чтобы читались на тёмном фоне. */
+  --color-red-600: var(--danger);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-inter), Arial, Helvetica, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-inter), system-ui, sans-serif;
+  accent-color: var(--accent);
+}
+
+h1,
+h2,
+.font-display {
+  /* Цифры одной высоты: у Playfair по умолчанию «старинные» цифры разной высоты. */
+  font-variant-numeric: lining-nums;
+}
+
+h1,
+h2 {
+  font-family: var(--font-display-serif), Georgia, serif;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--text);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Плёночное зерно поверх сайта: SVG-шум в data-URI (меньше 1 КБ), без картинок. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  opacity: 0.06;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 0.95 0 0 0 0 0.9 0 0 0 0.9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@layer components {
+  /* Кнопки: основная — коралловая, вторичная — с обводкой. */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 0.75rem;
+    padding: 0.75rem 1.5rem;
+    font-weight: 600;
+    border: 1px solid transparent;
+    transition:
+      background-color 150ms,
+      border-color 150ms,
+      color 150ms;
+  }
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+  }
+  .btn-secondary {
+    border-color: var(--line-strong);
+    color: var(--text);
+  }
+  .btn-secondary:hover:not(:disabled) {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .btn-danger {
+    background: var(--danger);
+    color: var(--on-accent);
+  }
+  .btn-lg {
+    border-radius: 9999px;
+    padding: 1rem 2rem;
+    font-size: 1.125rem;
+  }
+
+  /* Карточка: скругление, тонкая рамка, чуть светлее фона. */
+  .card {
+    border-radius: var(--radius-card);
+    border: 1px solid var(--line);
+    background: color-mix(in srgb, var(--surface) 75%, transparent);
+  }
+
+  /* Разделитель секций — перфорация киноплёнки. */
+  .film-perf {
+    height: 22px;
+    border-block: 1px solid var(--line);
+    background-color: var(--surface);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='20'%3E%3Crect x='8' y='5' width='10' height='10' rx='2.5' fill='%2315131f'/%3E%3C/svg%3E");
+    background-repeat: repeat-x;
+    background-position: center;
+  }
+
+  /* Мягкое тёплое свечение за первым экраном. */
+  .hero-glow {
+    position: relative;
+    isolation: isolate;
+  }
+  .hero-glow::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -6rem -2rem -3rem;
+    /* closest-side — свечение гаснет до края блока, без видимых границ. */
+    background:
+      radial-gradient(closest-side at 50% 42%, color-mix(in srgb, var(--accent) 24%, transparent), transparent),
+      radial-gradient(closest-side at 32% 72%, color-mix(in srgb, #ffb36b 10%, transparent), transparent);
+    pointer-events: none;
+  }
+}
+
+/* Плавное появление блоков при прокрутке (src/components/reveal.tsx). Без JS и при
+   «уменьшить движение» в системе блоки видны сразу. */
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  .reveal {
+    opacity: 0;
+    transform: translateY(18px);
+    transition:
+      opacity 700ms ease-out,
+      transform 700ms ease-out;
+  }
+  .reveal.is-visible {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Админка — сдержаннее: без зерна, заголовки разделов без засечек. */
+.admin-area h2,
+.admin-area h3 {
+  font-family: var(--font-inter), system-ui, sans-serif;
+}
+body:has(.admin-area)::after {
+  display: none;
+}
+.admin-area .btn {
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  border-radius: 0.5rem;
 }

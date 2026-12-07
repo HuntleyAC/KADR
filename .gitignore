@@ -52,3 +52,8 @@ next-env.d.ts
 
 # результаты живого сравнения моделей Higgsfield (фото людей — не в git)
 /.higgsfield-compare/
+
+# скриншоты вида (npm run screenshots)
+/.screenshots/
+/.next-shots/
+/.screenshots-server.log

@@ -47,7 +47,7 @@ export function AdminForm({
         <p role="alert" className="text-sm text-red-600">{t.admin.errors[state.formError] ?? t.admin.errors.save}</p>
       )}
       <div className="flex items-center gap-3">
-        <SubmitButton pending={t.admin.saving} className={danger ? "bg-red-600! text-white!" : ""}>{submit}</SubmitButton>
+        <SubmitButton pending={t.admin.saving} className={danger ? "btn-danger" : ""}>{submit}</SubmitButton>
         {state.saved && !bad.length && !state.formError && (
           <span role="status" className="text-sm text-green-700 dark:text-green-400">{t.admin.saved}</span>
         )}

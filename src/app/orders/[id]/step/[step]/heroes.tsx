@@ -183,7 +183,7 @@ function HeroCard({ orderId, userId, hero }: { orderId: string; userId: string; 
 
       {hero.photos.length < PHOTOS_MAX && (
         <label className="flex w-fit cursor-pointer flex-col gap-1">
-          <span className="rounded-lg border border-zinc-300 px-4 py-2 dark:border-zinc-700">
+          <span className="btn btn-secondary">
             {uploading ? t.wizard.heroes.uploading : t.wizard.heroes.addPhotos}
           </span>
           <input
