@@ -9,8 +9,9 @@ set -euo pipefail
 #  - секретный ключ Supabase (sb_secret_...)
 #  - старый service_role-ключ Supabase (JWT, начинается с eyJ...), записанный в переменную
 #  - токен Telegram-бота (123456789:AA...)
+#  - секрет webhook Higgsfield (whsec_...) и ключ Higgsfield в заголовке «Key id:secret»
 #  - любое непустое значение секретной переменной вида ИМЯ=значение
-PATTERN='sk-ant-[A-Za-z0-9_-]{10,}|sb_secret_[A-Za-z0-9_-]{10,}|[0-9]{8,10}:AA[A-Za-z0-9_-]{30,}|(ANTHROPIC_API_KEY|TELEGRAM_BOT_TOKEN|HIGGSFIELD_API_KEY|HIGGSFIELD_[A-Z_]*SECRET[A-Z_]*|SUPABASE_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY)[[:space:]]*[:=][[:space:]]*["'\'']?[A-Za-z0-9_.-]{8,}'
+PATTERN='sk-ant-[A-Za-z0-9_-]{10,}|sb_secret_[A-Za-z0-9_-]{10,}|[0-9]{8,10}:AA[A-Za-z0-9_-]{30,}|whsec_[A-Za-z0-9+/=_-]{10,}|Key [A-Za-z0-9_-]{8,}:[A-Za-z0-9_-]{16,}|(ANTHROPIC_API_KEY|TELEGRAM_BOT_TOKEN|HIGGSFIELD_API_KEY|HIGGSFIELD_KEY_ID|HIGGSFIELD_[A-Z_]*SECRET[A-Z_]*|SUPABASE_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY)[[:space:]]*[:=][[:space:]]*["'\'']?[A-Za-z0-9_.-]{8,}'
 
 fail=0
 

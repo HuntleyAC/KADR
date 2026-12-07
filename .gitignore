@@ -49,3 +49,6 @@ next-env.d.ts
 /.e2e-server.log
 /.next-e2e-closed/
 /.e2e-closed-server.log
+
+# результаты живого сравнения моделей Higgsfield (фото людей — не в git)
+/.higgsfield-compare/

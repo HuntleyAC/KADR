@@ -20,7 +20,9 @@
     "test:e2e": "playwright test",
     "telegram:chat-id": "node --env-file=.env.local scripts/telegram-chat-id.mjs",
     "telegram:test": "node --env-file=.env.local scripts/telegram-test.mjs",
-    "test:claude": "vitest run --silent=false tests/claude.live.test.ts"
+    "test:claude": "vitest run --silent=false tests/claude.live.test.ts",
+    "higgsfield:prices": "node --env-file=.env.local scripts/higgsfield-prices.mjs",
+    "higgsfield:compare": "node --env-file=.env.local scripts/higgsfield-compare.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
