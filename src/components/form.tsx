@@ -3,8 +3,6 @@
 import { useFormStatus } from "react-dom";
 import { t } from "@/content";
 
-export const inputClass =
-  "w-full rounded-lg border border-zinc-300 bg-white px-4 py-3 text-base dark:border-zinc-700 dark:bg-zinc-900";
 
 export function SubmitButton({ children, pending: pendingText, className = "" }: { children: React.ReactNode; pending?: string; className?: string }) {
   const { pending } = useFormStatus();

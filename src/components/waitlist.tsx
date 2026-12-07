@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { t } from "@/content";
-import { inputClass, SubmitButton } from "@/components/form";
+import { SubmitButton } from "@/components/form";
+import { inputClass } from "@/components/input-class";
 import { joinWaitlist, type WaitlistState } from "@/app/waitlist/actions";
 
 // «Скоро откроем заказы» + форма листа ожидания (пока ORDERS_OPEN выключен).

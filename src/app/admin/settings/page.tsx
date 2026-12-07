@@ -2,7 +2,7 @@ import { t } from "@/content";
 import { requireAdmin } from "@/lib/auth/session";
 import { getAdminSettings } from "@/lib/admin/queries";
 import { AdminForm } from "@/components/admin-form";
-import { inputClass } from "@/components/form";
+import { inputClass } from "@/components/input-class";
 import { saveKaspi, saveParams, savePrices, saveStyle, saveSystemPrompt } from "@/app/admin/actions";
 
 export const instant = false;

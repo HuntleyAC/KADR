@@ -3,7 +3,8 @@
 import { useActionState, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { t } from "@/content";
-import { FieldError, FormError, inputClass, SubmitButton } from "@/components/form";
+import { FieldError, FormError, SubmitButton } from "@/components/form";
+import { inputClass } from "@/components/input-class";
 import { StepNav } from "@/components/wizard-shell";
 import { addHero, deleteHero, deletePhoto, saveStep, updateHero, type FormState } from "@/app/orders/actions";
 import { HERO_ROLES, PHOTO_MAX_BYTES, PHOTO_TYPES, PHOTOS_MAX } from "@/lib/orders/schema";

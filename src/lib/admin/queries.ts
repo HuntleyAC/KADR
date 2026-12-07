@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdmin, userIsAdmin } from "@/lib/auth/session";
 import { getHeroesWithPhotos } from "@/lib/orders/queries";
 import { readSettings } from "./settings";
-import { getSpend } from "@/lib/claude/engine";
+import { currentPrompt, getSpend, readPromptSnapshot, samePrompt } from "@/lib/claude/engine";
 import type { Database } from "@/lib/supabase/database.types";
 
 // Чтение для админки — секретным ключом, но только после requireAdmin():
@@ -45,7 +45,7 @@ export async function getOrderForAdmin(orderId: string) {
   if (error) throw error;
   if (!order) return null;
 
-  const [heroes, style, events, payments, owner, messages, scenes, spend, rate] = await Promise.all([
+  const [heroes, style, events, payments, owner, messages, scenes, spend, rate, snapshot, current] = await Promise.all([
     getHeroesWithPhotos(orderId, admin),
     order.style_id ? admin.from("styles").select("name").eq("id", order.style_id).maybeSingle() : Promise.resolve({ data: null }),
     admin.from("order_events").select("id, from_status, to_status, actor_id, comment, created_at").eq("order_id", orderId).order("created_at"),
@@ -60,6 +60,8 @@ export async function getOrderForAdmin(orderId: string) {
       .order("number"),
     getSpend(admin, orderId),
     admin.from("settings").select("value").eq("key", "usd_kzt_rate").maybeSingle(),
+    readPromptSnapshot(admin, orderId),
+    currentPrompt(admin, orderId),
   ]);
 
   // Кто сделал запись в журнале: админ определяется по его аккаунту (ADMIN_EMAILS),
@@ -80,6 +82,8 @@ export async function getOrderForAdmin(orderId: string) {
     scenes: scenes.data ?? [],
     spend,
     usdKztRate: typeof rate.data?.value === "number" ? rate.data.value : null,
+    // Снимок промпта заказа и отличается ли он от текущих Справочников.
+    prompt: { snapshotAt: snapshot?.at ?? null, differs: Boolean(snapshot && current && !samePrompt(snapshot, current)) },
   };
 }
 

@@ -6,8 +6,8 @@ import { getOrderForAdmin } from "@/lib/admin/queries";
 import { formatKzt, orderNumber } from "@/lib/orders/format";
 import { OrderSummary } from "@/components/order-summary";
 import { AdminForm } from "@/components/admin-form";
-import { inputClass } from "@/components/form";
-import { advanceOrder, cancelOrder, confirmPayment, retryDeletePhotos } from "@/app/admin/actions";
+import { inputClass } from "@/components/input-class";
+import { advanceOrder, cancelOrder, confirmPayment, refreshPrompt, retryDeletePhotos } from "@/app/admin/actions";
 import { CHAT_STATUSES } from "@/lib/claude/engine";
 import { sceneCount } from "@/lib/claude/request";
 import { Chat } from "./chat";
@@ -23,7 +23,7 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const data = await getOrderForAdmin(id);
   if (!data) notFound();
-  const { order, heroes, styleName, events, payments, clientEmail, messages, scenes, spend, usdKztRate } = data;
+  const { order, heroes, styleName, events, payments, clientEmail, messages, scenes, spend, usdKztRate, prompt } = data;
   const inWork = (CHAT_STATUSES as readonly string[]).includes(order.status);
   // Чат и сцены — после оплаты; у доставленного или отменённого остаются для просмотра.
   const showWork = inWork || messages.length > 0 || scenes.length > 0;
@@ -95,6 +95,22 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
       {showWork && (
         <>
           <CostSummary orderId={order.id} spend={spend} rate={usdKztRate} />
+          <section className="flex flex-col gap-2 rounded-xl border border-zinc-300 p-5 text-sm dark:border-zinc-700" data-testid="prompt-snapshot">
+            <h2 className="text-xl font-semibold">{t.admin.prompt.title}</h2>
+            {prompt.snapshotAt ? (
+              <>
+                <p>{t.admin.prompt.since(new Date(prompt.snapshotAt).toLocaleString("ru-RU"))}</p>
+                <p className={prompt.differs ? "text-amber-700 dark:text-amber-400" : "text-zinc-500"}>
+                  {prompt.differs ? t.admin.prompt.differs : t.admin.prompt.same}
+                </p>
+                {prompt.differs && inWork && (
+                  <AdminForm action={refreshPrompt.bind(null, order.id)} submit={t.admin.prompt.refresh} confirmText={t.admin.prompt.refreshConfirm} testId="refresh-prompt" />
+                )}
+              </>
+            ) : (
+              <p className="text-zinc-500">{t.admin.prompt.none}</p>
+            )}
+          </section>
           <Chat orderId={order.id} messages={messages} enabled={inWork} />
           <ScenesEditor
             orderId={order.id}

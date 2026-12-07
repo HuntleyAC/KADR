@@ -1,6 +1,6 @@
 import { t } from "@/content";
 import { AdminForm } from "@/components/admin-form";
-import { inputClass } from "@/components/form";
+import { inputClass } from "@/components/input-class";
 import { formatKzt } from "@/lib/orders/format";
 import { raiseSpendLimit, saveScene } from "@/app/admin/actions";
 import type { Spend } from "@/lib/claude/engine";

@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { t } from "@/content";
-import { ChoiceCards, FieldError, FormError, inputClass, SubmitButton } from "@/components/form";
+import { ChoiceCards, FieldError, FormError, SubmitButton } from "@/components/form";
+import { inputClass } from "@/components/input-class";
 import { StepNav } from "@/components/wizard-shell";
 import { saveStep, type FormState } from "@/app/orders/actions";
 import { OCCASIONS, MESSENGERS, STORY_FIELDS, VOICEOVERS, type Story } from "@/lib/orders/schema";

@@ -8,7 +8,8 @@ import { kaspiSchema, paramsSchema, pricesSchema, styleSchema, systemPromptSchem
 import type { Json } from "@/lib/supabase/database.types";
 import { deleteOrderPhotos } from "@/lib/admin/photos";
 import { z } from "zod";
-import { CHAT_STATUSES, getSpend } from "@/lib/claude/engine";
+import { CHAT_STATUSES, currentPrompt, getSpend } from "@/lib/claude/engine";
+import { t } from "@/content";
 import { sceneCount } from "@/lib/claude/request";
 
 // ВСЕ действия админки начинаются с `const user = await requireAdmin();` —
@@ -214,6 +215,37 @@ export async function raiseSpendLimit(orderId: string): Promise<AdminFormState> 
     p_comment: `Продолжить сверх лимита: лимит $${spend.limitUsd} → $${spend.limitUsd + base} (потрачено $${spend.totalUsd.toFixed(2)})`,
   });
   if (error) return dbError(error.message);
+  revalidatePath(`/admin/orders/${orderId}`);
+  return { saved: true };
+}
+
+// «Обновить промпт до текущего»: снимок промпта заказа ← текущие Справочники.
+// Под блокировкой чата — чтобы не поменять промпт посреди ответа Claude.
+export async function refreshPrompt(orderId: string): Promise<AdminFormState> {
+  const user = await requireAdmin();
+  const admin = createAdminClient();
+  const { data: order } = await admin.from("orders").select("status").eq("id", orderId).maybeSingle();
+  if (!order) return { formError: "order_not_found" };
+  if (!(CHAT_STATUSES as readonly string[]).includes(order.status)) return { formError: "chat_status" };
+
+  const { data: locked, error: lockError } = await admin.rpc("acquire_chat_lock", { p_order_id: orderId, p_seconds: 60 });
+  if (lockError) return dbError(lockError.message);
+  if (!locked) return { formError: "chat_busy" };
+  try {
+    const prompt = await currentPrompt(admin, orderId);
+    if (!prompt) return { formError: "order_not_found" };
+    const { error } = await admin.rpc("refresh_prompt_snapshot", {
+      p_order_id: orderId,
+      p_system_prompt: prompt.systemPrompt,
+      p_style_name: prompt.styleName ?? "",
+      p_style_template: prompt.styleTemplate,
+      p_actor: user.id,
+      p_comment: t.admin.prompt.journal,
+    });
+    if (error) return dbError(error.message);
+  } finally {
+    await admin.rpc("release_chat_lock", { p_order_id: orderId });
+  }
   revalidatePath(`/admin/orders/${orderId}`);
   return { saved: true };
 }

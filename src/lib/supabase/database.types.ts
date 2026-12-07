@@ -157,20 +157,35 @@ export type Database = {
         Row: {
           chat_lock_until: string | null
           order_id: string
+          prompt_snapshot_at: string | null
           spend_limit_extra_usd: number
+          style_name: string | null
+          style_template: string | null
+          system_prompt: string | null
+          thinking_cutoff_id: number | null
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           chat_lock_until?: string | null
           order_id: string
+          prompt_snapshot_at?: string | null
           spend_limit_extra_usd?: number
+          style_name?: string | null
+          style_template?: string | null
+          system_prompt?: string | null
+          thinking_cutoff_id?: number | null
           updated_at?: string
         }
         Update: {
           chat_lock_until?: string | null
           order_id?: string
+          prompt_snapshot_at?: string | null
           spend_limit_extra_usd?: number
+          style_name?: string | null
+          style_template?: string | null
+          system_prompt?: string | null
+          thinking_cutoff_id?: number | null
           updated_at?: string
         }
         Relationships: [
@@ -527,6 +542,20 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      ensure_prompt_snapshot: {
+        Args: {
+          p_order_id: string
+          p_style_name: string
+          p_style_template: string
+          p_system_prompt: string
+        }
+        Returns: {
+          style_name: string
+          style_template: string
+          system_prompt: string
+          thinking_cutoff_id: number
+        }[]
+      }
       order_missing_fields: { Args: { p_order_id: string }; Returns: string[] }
       order_transition_allowed: {
         Args: {
@@ -543,6 +572,17 @@ export type Database = {
           p_order_id: string
         }
         Returns: number
+      }
+      refresh_prompt_snapshot: {
+        Args: {
+          p_actor: string
+          p_comment: string
+          p_order_id: string
+          p_style_name: string
+          p_style_template: string
+          p_system_prompt: string
+        }
+        Returns: boolean
       }
       release_chat_lock: { Args: { p_order_id: string }; Returns: undefined }
       transition_order: {

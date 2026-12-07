@@ -28,7 +28,7 @@ export type ChatEvent =
   | { type: "tool"; ok: boolean; summary: string }
   | { type: "limit"; spentUsd: number; limitUsd: number }
   | { type: "done"; spentUsd: number }
-  | { type: "error"; code: "status" | "busy" | "empty" | "auth" | "rate" | "overloaded" | "refusal" | "truncated" | "api" | "internal" };
+  | { type: "error"; code: "status" | "busy" | "empty" | "auth" | "rate" | "overloaded" | "refusal" | "truncated" | "prompt_mismatch" | "api" | "internal" };
 
 // --- Расходы -------------------------------------------------------------------
 
@@ -152,6 +152,47 @@ async function loadScenes(admin: Admin, orderId: string) {
   return data;
 }
 
+// --- Промпт заказа -------------------------------------------------------------
+
+export type PromptSnapshot = { systemPrompt: string; styleName: string | null; styleTemplate: string };
+
+// Текущие Справочники для заказа: системный промпт и шаблон его стиля.
+export async function currentPrompt(admin: Admin, orderId: string): Promise<PromptSnapshot | null> {
+  const { data: order, error } = await admin.from("orders").select("style_id").eq("id", orderId).maybeSingle();
+  if (error) throw error;
+  if (!order) return null;
+  const [style, setting] = await Promise.all([
+    order.style_id ? admin.from("styles").select("name, prompt_template").eq("id", order.style_id).maybeSingle() : Promise.resolve({ data: null }),
+    admin.from("settings").select("value").eq("key", "claude_system_prompt").maybeSingle(),
+  ]);
+  return {
+    systemPrompt: typeof setting.data?.value === "string" ? setting.data.value : "",
+    styleName: style.data?.name ?? null,
+    styleTemplate: style.data?.prompt_template ?? "",
+  };
+}
+
+// Снимок промпта заказа (без создания) — для карточки.
+export async function readPromptSnapshot(admin: Admin, orderId: string) {
+  const { data, error } = await admin
+    .from("order_ai_state")
+    .select("system_prompt, style_name, style_template, prompt_snapshot_at")
+    .eq("order_id", orderId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data?.prompt_snapshot_at) return null;
+  return {
+    systemPrompt: data.system_prompt ?? "",
+    styleName: data.style_name || null,
+    styleTemplate: data.style_template ?? "",
+    at: data.prompt_snapshot_at,
+  };
+}
+
+export function samePrompt(a: PromptSnapshot, b: PromptSnapshot) {
+  return a.systemPrompt === b.systemPrompt && (a.styleName ?? "") === (b.styleName ?? "") && a.styleTemplate === b.styleTemplate;
+}
+
 // --- Ход чата ----------------------------------------------------------------
 
 export async function runChatTurn(opts: {
@@ -184,13 +225,33 @@ export async function runChatTurn(opts: {
     const { ctx, prices } = loaded;
     const count = sceneCount(ctx.order.duration_sec);
 
+    // Промпт и стиль — из снимка заказа (при первом сообщении снимок = текущие Справочники).
+    const snap = await admin
+      .rpc("ensure_prompt_snapshot", {
+        p_order_id: orderId,
+        p_system_prompt: ctx.systemPrompt,
+        p_style_name: ctx.styleName ?? "",
+        p_style_template: ctx.styleTemplate,
+      })
+      .single();
+    if (snap.error) throw snap.error;
+    ctx.systemPrompt = snap.data.system_prompt ?? "";
+    ctx.styleName = snap.data.style_name || null;
+    ctx.styleTemplate = snap.data.style_template ?? "";
+    const cutoff = snap.data.thinking_cutoff_id;
+
     const history = await admin
       .from("ai_messages")
-      .select("role, content, model, created_at")
+      .select("id, role, content, model, created_at")
       .eq("order_id", orderId)
       .order("id");
     if (history.error) throw history.error;
-    const rows: StoredMessage[] = history.data.map((r) => ({ role: r.role as StoredMessage["role"], content: JSON.parse(r.content) as Json, model: r.model }));
+    const rows: StoredMessage[] = history.data.map((r) => ({
+      role: r.role as StoredMessage["role"],
+      content: JSON.parse(r.content) as Json,
+      model: r.model,
+      stripThinking: cutoff !== null && r.id <= cutoff,
+    }));
 
     // Состояние сцен — в начало первого сообщения и после ручных правок админа.
     const scenes = await loadScenes(admin, orderId);
@@ -273,6 +334,8 @@ export async function runChatTurn(opts: {
 function errorCode(e: unknown): Extract<ChatEvent, { type: "error" }>["code"] {
   if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return "auth";
   if (e instanceof Anthropic.RateLimitError) return "rate";
+  // Рассуждения в истории подписаны другим промптом — поможет «Обновить промпт до текущего».
+  if (e instanceof Anthropic.BadRequestError && /bound to a different conversation/i.test(e.message)) return "prompt_mismatch";
   if (e instanceof Anthropic.APIError && (e.status === 529 || e.status === 503)) return "overloaded";
   if (e instanceof Anthropic.APIError) return "api";
   return "internal";

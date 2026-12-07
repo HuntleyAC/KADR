@@ -42,6 +42,9 @@ export type StoredMessage = {
   role: "user" | "assistant";
   content: Json;
   model: string | null;
+  // Сообщение до «Обновить промпт до текущего»: его рассуждения подписаны старым
+  // промптом — отправляем без них (см. миграцию prompt_snapshot).
+  stripThinking?: boolean;
 };
 
 export function sceneCount(durationSec: number | null): number {
@@ -106,13 +109,15 @@ export function buildContextMessage(ctx: OrderContext): Anthropic.MessageParam {
   return { role: "user", content: blocks };
 }
 
-// Сообщения, написанные другой моделью, отдаём без блоков рассуждений:
-// они привязаны к модели, которая их создала, и другая модель их отклонит.
+// Блоки рассуждений привязаны к модели и к системному промпту, с которыми созданы.
+// Сообщения другой модели и сообщения до смены промпта отдаём без них — иначе API
+// отклонит запрос. Отрезаются всегда одни и те же сообщения (начало переписки),
+// так что история между запросами не меняется и кэш работает.
 export function buildHistory(rows: StoredMessage[], model: string): Anthropic.MessageParam[] {
   const out: Anthropic.MessageParam[] = [];
   for (const r of rows) {
     let content = r.content as unknown as Anthropic.ContentBlockParam[];
-    if (r.role === "assistant" && r.model && r.model !== model) {
+    if (r.role === "assistant" && (r.stripThinking || (r.model && r.model !== model))) {
       content = content.filter((b) => b.type !== "thinking" && b.type !== "redacted_thinking");
       if (!content.length) continue;
     }

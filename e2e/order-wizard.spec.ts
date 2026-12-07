@@ -70,8 +70,12 @@ test.beforeAll(async () => {
   await users.cleanupStale();
 });
 
+// Временный стиль заказа: проверка снимка промпта меняет его шаблон, не трогая настоящие Справочники.
+let tempStyleId: string | null = null;
+
 test.afterAll(async () => {
   await users.cleanup();
+  if (tempStyleId) await admin.from("styles").delete().eq("id", tempStyleId);
 });
 
 test("клиент создаёт заказ с фото, админ отмечает оплату и меняет статус", async ({ page, context, browser }) => {
@@ -141,7 +145,9 @@ test("клиент создаёт заказ с фото, админ отмеч�
 
   // 4. Стиль
   await expect(page).toHaveURL(/step\/4$/);
-  await main().getByText("Pixar-3D анимация").click();
+  // Первый активный стиль из базы (названия админ меняет в Справочниках).
+  const { data: firstStyle } = await admin.from("styles").select("name").eq("is_active", true).order("sort").limit(1).single();
+  await main().getByText(firstStyle!.name, { exact: true }).first().click();
   await main().getByRole("button", { name: "Далее" }).click();
 
   // 5. Длина — с ценой
@@ -238,6 +244,18 @@ test("клиент создаёт заказ с фото, админ отмеч�
   await adminMain().getByRole("button", { name: "Перевести в «Пишем сценарий»" }).click();
   await expect(status).toHaveText("Пишем сценарий");
 
+  // Стиль заказа — временный (скрытый от клиентов): его шаблон поменяем ниже.
+  const { data: tempStyle, error: styleError } = await admin
+    .from("styles")
+    .insert({ name: "e2e-стиль", prompt_template: "Шаблон стиля A", is_active: false, sort: 999 })
+    .select("id")
+    .single();
+  if (styleError) throw styleError;
+  tempStyleId = tempStyle.id;
+  await admin.from("orders").update({ style_id: tempStyleId }).eq("id", orderId);
+  await adminPage.reload();
+  await expect(adminMain().getByTestId("prompt-snapshot")).toContainText("Снимка пока нет");
+
   // Чат с Claude (заглушка e2e/mock-anthropic.mjs): ответ печатается, сцены появляются в редакторе.
   await fetch(`${MOCK_CLAUDE}/__reset`, { method: "POST" });
   const chat = adminMain().getByTestId("chat");
@@ -304,6 +322,39 @@ test("клиент создаёт заказ с фото, админ отмеч�
   await expect(chat.getByTestId("chat-user").filter({ hasText: "Продолжим" })).toBeVisible();
   await expect(chat.getByRole("alert")).toHaveCount(0);
 
+  // Снимок промпта: правка Справочников не меняет промпт начатого чата.
+  type MockRequest = { system: { text: string }[]; messages: { role: string; content: { type: string; text?: string }[] }[] };
+  const mockRequests = async () => (await (await fetch(`${MOCK_CLAUDE}/__requests`)).json()) as MockRequest[];
+  const systemText = (r: MockRequest) => r.system.map((b) => b.text).join("\n");
+  const promptBox = adminMain().getByTestId("prompt-snapshot");
+  await expect(promptBox).toContainText("Снимок совпадает с текущими Справочниками");
+  await admin.from("styles").update({ prompt_template: "Шаблон стиля B" }).eq("id", tempStyleId);
+  await fetch(`${MOCK_CLAUDE}/__reset`, { method: "POST" });
+  await send("Проверка снимка");
+  await expect(chat.getByRole("alert")).toHaveCount(0);
+  let afterChange = await mockRequests();
+  expect(afterChange.length).toBeGreaterThan(0);
+  expect(afterChange.every((r) => systemText(r).includes("Шаблон стиля A") && !systemText(r).includes("Шаблон стиля B"))).toBe(true);
+
+  // «Обновить промпт до текущего»: новый шаблон, старые рассуждения убраны — без 400.
+  await adminPage.reload();
+  await expect(promptBox).toContainText("Справочники изменились");
+  adminPage.once("dialog", (d) => void d.accept());
+  await adminMain().getByTestId("refresh-prompt").getByRole("button", { name: "Обновить промпт до текущего" }).click();
+  await expect(promptBox).toContainText("Снимок совпадает с текущими Справочниками");
+  await expect(adminMain().getByTestId("events")).toContainText("Промпт обновлён до текущего");
+  await fetch(`${MOCK_CLAUDE}/__reset`, { method: "POST" });
+  await send("После обновления промпта");
+  await expect(chat.getByRole("alert")).toHaveCount(0);
+  await send("И ещё одно сообщение");
+  await expect(chat.getByRole("alert")).toHaveCount(0);
+  await expect(chat.getByTestId("chat-claude").filter({ hasText: "Сцены записаны." }).last()).toBeVisible();
+  afterChange = await mockRequests();
+  expect(afterChange.every((r) => systemText(r).includes("Шаблон стиля B"))).toBe(true);
+  // В первом запросе после обновления нет ни одного рассуждения со старой подписью.
+  const firstAfter = afterChange[0];
+  expect(firstAfter.messages.flatMap((m) => m.content).filter((b) => b.type === "thinking")).toEqual([]);
+
   await page.reload();
   await expect(main().getByTestId("order-status")).toHaveText("Пишем сценарий");
   await expect(main().getByTestId("order-note")).toContainText("Оплата получена");
@@ -330,8 +381,8 @@ test("клиент создаёт заказ с фото, админ отмеч�
   await expect(main().getByTestId("order-note")).toContainText("Заказ отменён");
 
   const { data: events } = await admin.from("order_events").select("to_status").eq("order_id", orderId).order("created_at");
-  // «Продолжить сверх лимита» — запись в журнале без смены статуса (scripting → scripting).
-  expect(events?.map((e) => e.to_status)).toEqual(["awaiting_payment", "paid", "scripting", "scripting", "cancelled"]);
+  // «Продолжить сверх лимита» и «Обновить промпт» — записи без смены статуса (scripting → scripting).
+  expect(events?.map((e) => e.to_status)).toEqual(["awaiting_payment", "paid", "scripting", "scripting", "scripting", "cancelled"]);
 
   // Справочники: сохранение без изменений проходит и ничего не меняет.
   await adminPage.goto("/admin/settings");

@@ -104,7 +104,10 @@ async function realAdminCookie(): Promise<string> {
 
 async function get(path: string, cookie = "") {
   const res = await fetch(BASE + path, { headers: cookie ? { cookie } : {}, redirect: "manual" });
-  return { status: res.status, location: res.headers.get("location") ?? "", type: res.headers.get("content-type") ?? "", html: await res.text() };
+  const html = await res.text();
+  // Серверная страница взяла значение (не компонент) из модуля "use client" — в HTML попадает служебный код.
+  expect(html, `${path}: значение из клиентского модуля на сервере`).not.toContain("from the server but");
+  return { status: res.status, location: res.headers.get("location") ?? "", type: res.headers.get("content-type") ?? "", html };
 }
 
 // Заказы временных пользователей удаляем до самих пользователей (orders → users: restrict).
@@ -309,7 +312,7 @@ describe("админ после входа", () => {
   it("в оплаченном заказе видит расходы, чат с Claude и редактор сцен", async () => {
     const r = await get(`/admin/orders/${paidOrder.id}`, cookies.admin);
     expect(r.status).toBe(200);
-    for (const text of ["Расходы по заказу", "Чат с Claude", "Переписки пока нет", "Сцены", "Сцена 3", "ещё не написана"]) {
+    for (const text of ["Расходы по заказу", "Промпт заказа", "Снимка пока нет", "Чат с Claude", "Переписки пока нет", "Сцены", "Сцена 3", "ещё не написана"]) {
       expect(r.html, text).toContain(text);
     }
     expect(r.html).not.toContain("Сцена 4");
@@ -329,7 +332,9 @@ describe("админ после входа", () => {
   it("открывает справочники", async () => {
     const r = await get("/admin/settings", cookies.admin);
     expect(r.status).toBe(200);
-    for (const text of ["Реквизиты Kaspi", "Цены, ₸", "Параметры", "Стили", "Pixar-3D анимация", "Системный промпт Claude"]) {
+    // Название стиля — из базы: админ может его переименовать.
+    const { data: style } = await admin.from("styles").select("name").order("sort").limit(1).single();
+    for (const text of ["Реквизиты Kaspi", "Цены, ₸", "Параметры", "Стили", style!.name, "Системный промпт Claude"]) {
       expect(r.html, text).toContain(text);
     }
   });

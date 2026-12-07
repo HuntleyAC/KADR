@@ -5,10 +5,10 @@
  * → ответ», что сохраняется в базу и что уходит в запрос.
  * Запуск: npm run test:rls
  */
-import type Anthropic from "@anthropic-ai/sdk";
+import Anthropic from "@anthropic-ai/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { admin, anon, makePaidOrder, testUsers, type TestUser } from "./helpers";
-import { getSpend, runChatTurn, type ChatEvent } from "@/lib/claude/engine";
+import { currentPrompt, getSpend, runChatTurn, type ChatEvent } from "@/lib/claude/engine";
 
 const users = testUsers("chat-test");
 let C: TestUser;
@@ -195,5 +195,93 @@ describe("ход чата", () => {
     // Переписка только дополняется: прошлые сообщения ушли в третий запрос без изменений.
     const strip = (v: unknown) => JSON.stringify(v, (k, val) => (k === "cache_control" ? undefined : val));
     expect(strip(claude.requests[2].messages.slice(0, claude.requests[1].messages.length))).toBe(strip(claude.requests[1].messages));
+  });
+});
+
+describe("снимок промпта заказа", () => {
+  const systemOf = (r: Anthropic.MessageCreateParams) => (r.system as { text: string }[]).map((b) => b.text).join("\n");
+  const thinkingIn = (r: Anthropic.MessageCreateParams) =>
+    r.messages.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((b) => b.type === "thinking").map((b) => (b as { signature: string }).signature);
+  const answer = (sig: string, t: string): Reply => ({ content: [{ ...thinking, signature: sig }, text(t)], stop_reason: "end_turn" });
+
+  it("смена Справочников не влияет на начатый чат; «Обновить промпт» переводит на текущий и убирает старые рассуждения", async () => {
+    const { orderId } = await makePaidOrder(C, { photos: 1 });
+    const claude = fakeClaude([answer("sig-a1", "Первый"), answer("sig-a2", "Второй"), answer("sig-b1", "Третий"), answer("sig-b2", "Четвёртый")]);
+
+    await turn(orderId, claude, "Привет");
+    const current = (await currentPrompt(admin, orderId))!;
+    // Снимок сделан при первом сообщении — из текущих Справочников.
+    const { data: state } = await admin.from("order_ai_state").select("system_prompt, prompt_snapshot_at, thinking_cutoff_id").eq("order_id", orderId).single();
+    expect(state).toMatchObject({ system_prompt: current.systemPrompt, thinking_cutoff_id: null });
+    expect(state!.prompt_snapshot_at).not.toBeNull();
+
+    // Справочники «изменились» (снимок заказа ≠ текущий промпт): чат продолжает работать на снимке.
+    await admin.from("order_ai_state").update({ system_prompt: "СТАРЫЙ ПРОМПТ ЗАКАЗА" }).eq("order_id", orderId);
+    await turn(orderId, claude, "Продолжим");
+    expect(systemOf(claude.requests[1])).toContain("СТАРЫЙ ПРОМПТ ЗАКАЗА");
+    expect(thinkingIn(claude.requests[1])).toEqual(["sig-a1"]);
+
+    // «Обновить промпт до текущего»: снимок ← Справочники, запись в журнал; повтор ничего не делает.
+    const args = {
+      p_order_id: orderId,
+      p_system_prompt: current.systemPrompt,
+      p_style_name: current.styleName ?? "",
+      p_style_template: current.styleTemplate,
+      p_actor: C.id,
+      p_comment: "Промпт обновлён",
+    };
+    expect((await admin.rpc("refresh_prompt_snapshot", args)).data).toBe(true);
+    expect((await admin.rpc("refresh_prompt_snapshot", args)).data).toBe(false);
+    const { data: ev } = await admin.from("order_events").select("from_status, to_status, comment").eq("order_id", orderId).eq("comment", "Промпт обновлён");
+    expect(ev).toEqual([{ from_status: "paid", to_status: "paid", comment: "Промпт обновлён" }]);
+
+    // Дальше — текущий промпт, и ни одного рассуждения, подписанного старым.
+    await turn(orderId, claude, "Новый промпт");
+    expect(systemOf(claude.requests[2])).not.toContain("СТАРЫЙ ПРОМПТ ЗАКАЗА");
+    expect(thinkingIn(claude.requests[2])).toEqual([]);
+    // Следующий запрос: новые рассуждения на месте, а история до них — та же, что в прошлом запросе (кэш не сбрасывается).
+    await turn(orderId, claude, "Ещё");
+    expect(thinkingIn(claude.requests[3])).toEqual(["sig-b1"]);
+    const strip = (v: unknown) => JSON.stringify(v, (k, val) => (k === "cache_control" ? undefined : val));
+    expect(strip(claude.requests[3].messages.slice(0, claude.requests[2].messages.length))).toBe(strip(claude.requests[2].messages));
+    expect(strip(claude.requests[3].system)).toBe(strip(claude.requests[2].system));
+  });
+
+  it("переписка, начатая до снимков: первый ход запоминает текущий промпт и отправляет старые сообщения без рассуждений", async () => {
+    const { orderId } = await makePaidOrder(C, { photos: 1 });
+    await admin.from("ai_messages").insert([
+      { order_id: orderId, role: "user", content: JSON.stringify([{ type: "text", text: "Старое" }]), display_text: "Старое" },
+      { order_id: orderId, role: "assistant", content: JSON.stringify([{ ...thinking, signature: "sig-old" }, text("Старый ответ")]), model: MODEL, cost_usd: 0 },
+    ], { defaultToNull: false });
+    const claude = fakeClaude([answer("sig-new", "Новый ответ")]);
+    const events = await turn(orderId, claude, "Новое");
+    expect(events.filter((e) => e.type === "error")).toEqual([]);
+    expect(thinkingIn(claude.requests[0])).toEqual([]);
+    expect(JSON.stringify(claude.requests[0].messages)).toContain("Старый ответ");
+  });
+
+  it("400 «bound to a different conversation» — понятная ошибка с подсказкой про кнопку", async () => {
+    const { orderId } = await makePaidOrder(C, { photos: 1 });
+    const failing = {
+      messages: {
+        stream() {
+          throw new Anthropic.BadRequestError(
+            400,
+            {
+              type: "error",
+              error: {
+                type: "invalid_request_error",
+                message: "messages.2.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation.",
+              },
+            },
+            undefined,
+            new Headers(),
+          );
+        },
+      },
+    } as unknown as Anthropic;
+    const events: ChatEvent[] = [];
+    await runChatTurn({ admin, anthropic: failing, model: MODEL, orderId, actorId: C.id, text: "Привет", emit: (e) => events.push(e) });
+    expect(events).toEqual([{ type: "error", code: "prompt_mismatch" }]);
   });
 });

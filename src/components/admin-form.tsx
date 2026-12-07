@@ -23,7 +23,7 @@ export function AdminForm({
   confirmText?: string;
   danger?: boolean;
   className?: string;
-  children: React.ReactNode;
+  children?: React.ReactNode;
   testId?: string;
 }) {
   const [state, formAction] = useActionState(action, {});

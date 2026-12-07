@@ -3,7 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { t } from "@/content";
-import { inputClass } from "@/components/form";
+import { inputClass } from "@/components/input-class";
 import type { ChatEvent } from "@/lib/claude/engine";
 
 type Message = { id: number; role: string; display_text: string | null; created_at: string };

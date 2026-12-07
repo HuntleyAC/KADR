@@ -7,6 +7,11 @@
 //   в сообщении админа есть «[дорого]»      → ответ на 2 млн выходных токенов ($40), end_turn;
 //   иначе                                  → текст + update_scenes на все сцены заказа.
 //   GET /__requests — запросы, POST /__reset — очистить.
+//
+// Подпись блока рассуждений, как у настоящего API, привязана к системному промпту:
+// если в истории есть блок, подписанный другим промптом, — 400 «bound to a different
+// conversation» (так проверяется «Обновить промпт до текущего»).
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 
 const PORT = Number(process.env.MOCK_ANTHROPIC_PORT || 3299);
@@ -50,7 +55,26 @@ function reply(body) {
   };
 }
 
-function events(r, cached) {
+const systemHash = (body) =>
+  createHash("sha256")
+    .update((Array.isArray(body.system) ? body.system.map((b) => b.text).join("\n") : String(body.system ?? "")))
+    .digest("hex")
+    .slice(0, 12);
+
+// Первый блок рассуждений, подписанный другим системным промптом.
+function boundElsewhere(body) {
+  const hash = systemHash(body);
+  for (const [i, m] of body.messages.entries()) {
+    if (m.role !== "assistant" || !Array.isArray(m.content)) continue;
+    for (const [j, b] of m.content.entries()) {
+      const signed = b.type === "thinking" && /:([0-9a-f]{12})$/.exec(b.signature ?? "");
+      if (signed && signed[1] !== hash) return `messages.${i}.content.${j}`;
+    }
+  }
+  return null;
+}
+
+function events(r, cached, hash) {
   counter += 1;
   const list = [
     {
@@ -67,7 +91,7 @@ function events(r, cached) {
       },
     },
     { type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "", signature: "" } },
-    { type: "content_block_delta", index: 0, delta: { type: "signature_delta", signature: `mock-signature-${counter}` } },
+    { type: "content_block_delta", index: 0, delta: { type: "signature_delta", signature: `mock-signature-${counter}:${hash}` } },
     { type: "content_block_stop", index: 0 },
     { type: "content_block_start", index: 1, content_block: { type: "text", text: "" } },
     // Текст кусками — как настоящий стриминг.
@@ -104,7 +128,20 @@ createServer((req, res) => {
     req.on("end", () => {
       const body = JSON.parse(raw);
       requests.push(body);
-      sse(res, events(reply(body), requests.length > 1));
+      const bad = boundElsewhere(body);
+      if (bad) {
+        res.writeHead(400, { "content-type": "application/json" });
+        return res.end(
+          JSON.stringify({
+            type: "error",
+            error: {
+              type: "invalid_request_error",
+              message: `${bad}: Invalid \`signature\` in \`thinking\` block. The block is bound to a different conversation. The system prompt differs from the one this block was created with.`,
+            },
+          }),
+        );
+      }
+      sse(res, events(reply(body), requests.length > 1, systemHash(body)));
     });
     return;
   }
