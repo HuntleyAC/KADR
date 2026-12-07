@@ -2,7 +2,7 @@
 // на одном и том же фото героя заказа, плюс проверка: удаляется ли персонаж Soul ID.
 // Запуск: npm run higgsfield:compare -- KADR-1335
 // Результат: .higgsfield-compare/ (в .gitignore) — кадры и сводный лист сравнения.
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import sharp from "sharp";
 import { createClient } from "@supabase/supabase-js";
 import { download, estimate, hf, run, upload } from "./higgsfield-lib.mjs";
@@ -87,6 +87,13 @@ for (const [i, prompt] of prompts.entries()) {
     resolution: "2k",
     aspect_ratio: "16:9",
   };
+  const done = `${OUT}/grok-${i + 1}.jpg`;
+  // Кадр уже есть (прошлый запуск) — не платим за него снова.
+  if (await readFile(done).then(() => true, () => false)) {
+    console.log(`Grok, сцена ${i + 1}: уже есть ${done}`);
+    grok.push(done);
+    continue;
+  }
   const est = await estimate("xai/grok-imagine-image-2.0", body);
   console.log(
     `Grok, сцена ${i + 1}: оценка ${est.usd !== undefined ? `$${est.usd}` : est.error}`,

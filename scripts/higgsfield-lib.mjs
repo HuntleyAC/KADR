@@ -51,12 +51,17 @@ export async function run(endpoint, body) {
   const r = await hf("POST", `/${endpoint}`, body, { "Hf-Expires-After": "3600" });
   if (!r.ok) throw new Error(`${endpoint}: ${r.status} ${r.text}`);
   const id = r.json.request_id;
+  console.log(`  задача ${id} отправлена`);
   let delay = 2000;
+  let failures = 0;
   for (;;) {
     await new Promise((ok) => setTimeout(ok, delay));
     delay = Math.min(delay * 1.5, 10_000);
-    const s = await hf("GET", `/requests/${id}/status`);
-    if (!s.ok) throw new Error(`status: ${s.status} ${s.text}`);
+    // Опрос статуса ничего не тратит — сетевой сбой просто повторяем.
+    const s = await hf("GET", `/requests/${id}/status`).catch((e) => ({ ok: false, status: 0, text: e.message }));
+    if (!s.ok && (s.status === 0 || s.status >= 500) && ++failures <= 10) continue;
+    if (!s.ok) throw new Error(`status ${id}: ${s.status} ${s.text}`);
+    failures = 0;
     if (["completed", "failed", "nsfw", "canceled"].includes(s.json.status)) return { id, ...s.json };
   }
 }
