@@ -4,7 +4,17 @@ import { useEffect, useRef } from "react";
 
 // Блок плавно появляется, когда доходит до экрана. Само появление — в globals.css (.reveal):
 // при «уменьшить движение» в системе и без JS блок виден сразу.
-export function Reveal({ children, className = "", as: Tag = "div" }: { children: React.ReactNode; className?: string; as?: "div" | "section" }) {
+export function Reveal({
+  children,
+  className = "",
+  id,
+  as: Tag = "div",
+}: {
+  children: React.ReactNode;
+  className?: string;
+  id?: string;
+  as?: "div" | "section";
+}) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -22,7 +32,7 @@ export function Reveal({ children, className = "", as: Tag = "div" }: { children
     return () => io.disconnect();
   }, []);
   return (
-    <Tag ref={ref as React.Ref<HTMLDivElement>} className={`reveal ${className}`}>
+    <Tag ref={ref as React.Ref<HTMLDivElement>} id={id} className={`reveal ${className}`}>
       {children}
     </Tag>
   );

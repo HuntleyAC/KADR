@@ -143,8 +143,15 @@ body::after {
   }
   .btn-lg {
     border-radius: 9999px;
-    padding: 1rem 2rem;
-    font-size: 1.125rem;
+    padding: 0.8rem 1.5rem;
+    font-size: 1rem;
+    white-space: nowrap;
+  }
+  @media (min-width: 40rem) {
+    .btn-lg {
+      padding: 1rem 2rem;
+      font-size: 1.125rem;
+    }
   }
 
   /* Карточка: скругление, тонкая рамка, чуть светлее фона. */
@@ -179,6 +186,33 @@ body::after {
       radial-gradient(closest-side at 50% 42%, color-mix(in srgb, var(--accent) 24%, transparent), transparent),
       radial-gradient(closest-side at 32% 72%, color-mix(in srgb, #ffb36b 10%, transparent), transparent);
     pointer-events: none;
+  }
+}
+
+/* Рамка киноплёнки: тёмная лента с перфорацией сверху и снизу (лента-заглушка, место под видео). */
+.film-frame {
+  background: #0e0c15;
+  border: 1px solid var(--line);
+}
+.film-perf-edge {
+  height: 14px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='14'%3E%3Crect x='6' y='3.5' width='8' height='7' rx='2' fill='%23f3ede4' fill-opacity='0.55'/%3E%3C/svg%3E");
+  background-repeat: repeat-x;
+  background-position: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+  /* Лента кадров едет влево и бесшовно повторяется (кадры в разметке — дважды). */
+  .reel-track {
+    animation: reel 28s linear infinite;
+  }
+}
+@keyframes reel {
+  to {
+    transform: translateX(-50%);
   }
 }
 

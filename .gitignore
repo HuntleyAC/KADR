@@ -56,4 +56,6 @@ next-env.d.ts
 # скриншоты вида (npm run screenshots)
 /.screenshots/
 /.next-shots/
+/.next-shots-closed/
+/.next-shots*.log
 /.screenshots-server.log

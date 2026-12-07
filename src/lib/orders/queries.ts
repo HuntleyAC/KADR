@@ -86,7 +86,7 @@ export async function getPrices() {
 // и отдаёт только то, что можно показать.
 export async function getPublicSettings() {
   const admin = createAdminClient();
-  const { data, error } = await admin.from("settings").select("key, value").in("key", ["kaspi", "turnaround_text"]);
+  const { data, error } = await admin.from("settings").select("key, value").in("key", ["kaspi", "turnaround_text", "photo_retention_days"]);
   if (error) throw error;
   const map = new Map(data.map((r) => [r.key, r.value]));
   const kaspi = (map.get("kaspi") ?? {}) as { recipient?: string; phone?: string; note?: string };
@@ -97,6 +97,8 @@ export async function getPublicSettings() {
       note: kaspi.note?.trim() ?? "",
     },
     turnaround: typeof map.get("turnaround_text") === "string" ? (map.get("turnaround_text") as string) : "",
+    // Через сколько дней после доставки удаляются фото героев (как в политике конфиденциальности).
+    photoRetentionDays: typeof map.get("photo_retention_days") === "number" ? (map.get("photo_retention_days") as number) : 30,
   };
 }
 

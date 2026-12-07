@@ -15,12 +15,16 @@ export default defineConfig({
   workers: 1,
   reporter: [["list"]],
   use: { ...devices["Desktop Chrome"], baseURL: `http://localhost:${PORT}` },
-  webServer: {
-    command: `npx next dev -p ${PORT} > .screenshots-server.log 2>&1`,
-    env: { ORDERS_OPEN: "true", NEXT_DIST_DIR: ".next-shots", TELEGRAM_BOT_TOKEN: "", HIGGSFIELD_API_KEY: "", ANTHROPIC_API_KEY: "" },
+  // Два сервера: заказы открыты (мастер) и закрыты (главная как сейчас на сайте — с листом ожидания).
+  webServer: [
+    { port: PORT, open: "true", dist: ".next-shots" },
+    { port: PORT + 1, open: "false", dist: ".next-shots-closed" },
+  ].map((s) => ({
+    command: `npx next dev -p ${s.port} > ${s.dist}.log 2>&1`,
+    env: { ORDERS_OPEN: s.open, NEXT_DIST_DIR: s.dist, TELEGRAM_BOT_TOKEN: "", HIGGSFIELD_API_KEY: "", ANTHROPIC_API_KEY: "" },
     cwd: ROOT,
-    url: `http://localhost:${PORT}/login`,
+    url: `http://localhost:${s.port}/login`,
     timeout: 180_000,
     reuseExistingServer: false,
-  },
+  })),
 });
