@@ -27,11 +27,23 @@ const video = {
   "Kling 3.0 Standard 10 с": ["kling-video/v3.0/std/image-to-video", { image_url: imageUrl, prompt: PROMPT, duration: 10, sound: "off" }],
   "Seedance 2.0 720p 10 с": ["bytedance/seedance-2.0/image-to-video", { image_url: imageUrl, prompt: PROMPT, duration: 10, resolution: "720p", generate_audio: false }],
   "Seedance 2.0 1080p 10 с": ["bytedance/seedance-2.0/image-to-video", { image_url: imageUrl, prompt: PROMPT, duration: 10, resolution: "1080p", generate_audio: false }],
+  "Seedance 2.5 720p 10 с": ["bytedance/seedance-2.5/image-to-video", { image_url: imageUrl, prompt: PROMPT, duration: 10, resolution: "720p", generate_audio: false }],
+  "Seedance 2.5 1080p 10 с": ["bytedance/seedance-2.5/image-to-video", { image_url: imageUrl, prompt: PROMPT, duration: 10, resolution: "1080p", generate_audio: false }],
 };
 
+// Ставка из описания тарифа: Kling — «sound=off): $X», Seedance — «720p: $X».
+function rateFor(name, tariff) {
+  const key = name.startsWith("Kling") ? "sound=off): $" : `${name.match(/\d+p/)[0]}: $`;
+  const at = tariff.indexOf(key);
+  return at < 0 ? NaN : parseFloat(tariff.slice(at + key.length));
+}
 const prices = {};
 for (const [name, [endpoint, body]] of Object.entries({ ...image, ...video })) {
-  prices[name] = await estimate(endpoint, body);
+  const est = await estimate(endpoint, body);
+  if (est.tariff) {
+    const rate = rateFor(name, est.tariff);
+    prices[name] = Number.isFinite(rate) ? { usd: rate * body.duration, note: `$${rate}/с × ${body.duration} с` } : { error: est.tariff };
+  } else prices[name] = est;
 }
 // Обучение персонажа Soul ID — оценка в документации не описана; пробуем.
 prices["Soul ID: обучение персонажа"] = await estimate("v1/custom-references", {
@@ -41,16 +53,16 @@ prices["Soul ID: обучение персонажа"] = await estimate("v1/cust
 });
 
 console.log("\nЦена одной генерации (оценка Higgsfield для этого аккаунта):");
-for (const [name, p] of Object.entries(prices)) console.log(`  ${name.padEnd(34)} ${"usd" in p ? `$${p.usd.toFixed(3)}` : `нет оценки: ${p.error}`}`);
+for (const [name, p] of Object.entries(prices)) console.log(`  ${name.padEnd(34)} ${"usd" in p ? `$${p.usd.toFixed(3)}${p.note ? `  (${p.note})` : ""}` : `нет оценки: ${p.error}`}`);
 
 // Цена кадров на сцену: SOUL — дешевле из «3 по одному» и «4 за раз».
 const perSceneImage = {
-  "SOUL V2 1080p": Math.min(KEYFRAMES * prices["SOUL V2 1080p (1 кадр)"].usd, Math.ceil(KEYFRAMES / 4) * prices["SOUL V2 1080p (4 кадра за раз)"].usd),
-  "SOUL V2 720p": KEYFRAMES * prices["SOUL V2 720p (1 кадр)"].usd,
-  "Grok Image 2.0 2k": KEYFRAMES * prices["Grok Image 2.0 2k"].usd,
-  "Grok Image 2.0 1k": KEYFRAMES * prices["Grok Image 2.0 1k"].usd,
+  "SOUL V2 1080p": Math.min(KEYFRAMES * (prices["SOUL V2 1080p (1 кадр)"].usd ?? NaN), Math.ceil(KEYFRAMES / 4) * (prices["SOUL V2 1080p (4 кадра за раз)"].usd ?? NaN)),
+  "SOUL V2 720p": KEYFRAMES * (prices["SOUL V2 720p (1 кадр)"].usd ?? NaN),
+  "Grok Image 2.0 2k": KEYFRAMES * (prices["Grok Image 2.0 2k"].usd ?? NaN),
+  "Grok Image 2.0 1k": KEYFRAMES * (prices["Grok Image 2.0 1k"].usd ?? NaN),
 };
-const perSceneVideo = Object.fromEntries(Object.keys(video).map((k) => [k, TAKES * prices[k].usd]));
+const perSceneVideo = Object.fromEntries(Object.keys(video).map((k) => [k, TAKES * (prices[k].usd ?? NaN)]));
 
 console.log(`\nФильм: ${KEYFRAMES} варианта кадра + ${TAKES} дубля видео на каждую 10-секундную сцену (без Claude и без обучения Soul ID):`);
 console.log(`  ${"Кадры + видео".padEnd(44)} ${DURATIONS.map((d) => `${d} с`.padStart(9)).join("")}`);

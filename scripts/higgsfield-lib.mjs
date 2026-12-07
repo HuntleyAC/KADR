@@ -2,14 +2,14 @@
 // Эндпоинты — из docs.higgsfield.ai (2026-12-07). Ключ — из .env.local, в вывод не попадает.
 export const API = "https://api.higgsfield.ai";
 
+// Ключ из консоли Higgsfield — одна строка «id:secret»; в заголовке: Authorization: Key <ключ>.
 export function auth() {
-  const id = process.env.HIGGSFIELD_KEY_ID?.trim();
-  const secret = process.env.HIGGSFIELD_KEY_SECRET?.trim();
-  if (!id || !secret) {
-    console.error("Нет HIGGSFIELD_KEY_ID / HIGGSFIELD_KEY_SECRET в .env.local.");
+  const key = process.env.HIGGSFIELD_API_KEY?.trim();
+  if (!key) {
+    console.error("Нет HIGGSFIELD_API_KEY в .env.local.");
     process.exit(1);
   }
-  return { Authorization: `Key ${id}:${secret}` };
+  return { Authorization: `Key ${key}` };
 }
 
 export async function hf(method, path, body, extraHeaders = {}) {
@@ -31,7 +31,10 @@ export async function hf(method, path, body, extraHeaders = {}) {
 // Оценка стоимости: POST /estimate/{endpoint} с тем же телом, что и генерация.
 export async function estimate(endpoint, body) {
   const r = await hf("POST", `/estimate/${endpoint}`, body);
-  return r.ok && r.json?.usd !== undefined ? { usd: Number(r.json.usd) } : { error: `${r.status} ${r.text}` };
+  if (r.ok && r.json?.usd !== undefined) return { usd: Number(r.json.usd) };
+  // Видео-модели отвечают не суммой, а описанием тарифа «$ за секунду».
+  if (r.ok && r.json?.type === "description") return { tariff: r.json.pricing_description };
+  return { error: `${r.status} ${r.text}` };
 }
 
 // Загрузить файл в Higgsfield: временная ссылка (1 ч) → PUT → public_url.
