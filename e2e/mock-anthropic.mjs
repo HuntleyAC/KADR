@@ -39,7 +39,7 @@ function reply(body) {
     return { text: "Дорогой ответ.", stop: "end_turn", output: 2_000_000 };
   }
   return {
-    text: `Предлагаю сценарий из ${scenes} сцен.`,
+    text: `Предлагаю **сценарий** из ${scenes} сцен.\n\n- первая сцена — знакомство\n- последняя — финал`,
     stop: "tool_use",
     output: 300,
     tool: {

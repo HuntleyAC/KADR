@@ -274,6 +274,11 @@ test("клиент создаёт заказ с фото, админ отмеч�
   await expect(chat.getByTestId("chat-claude").filter({ hasText: "Предлагаю сценарий из 6 сцен." })).toBeVisible();
   await expect(chat.getByTestId("chat-claude").filter({ hasText: "Сцены записаны." })).toBeVisible();
   await expect(chat.getByTestId("chat-user")).toHaveText(/Предложи сценарий/);
+  // Markdown в ответе Claude: жирный и список, без звёздочек.
+  const firstAnswer = chat.getByTestId("chat-claude").filter({ hasText: "Предлагаю сценарий из 6 сцен." });
+  await expect(firstAnswer.locator("strong")).toHaveText("сценарий");
+  await expect(firstAnswer.locator("li")).toHaveCount(2);
+  await expect(firstAnswer).not.toContainText("**");
   const scene = (n: number) => adminMain().getByTestId(`scene-${n}`);
   await expect(scene(1).getByLabel("Описание")).toHaveValue("Сцена 1: Асель в кадре");
   await expect(scene(1).getByLabel("Текст озвучки")).toHaveValue("Это история о любви.");

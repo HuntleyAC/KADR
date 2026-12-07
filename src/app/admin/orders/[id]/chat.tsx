@@ -4,6 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { t } from "@/content";
 import { inputClass } from "@/components/input-class";
+import { Markdown } from "@/components/markdown";
 import type { ChatEvent } from "@/lib/claude/engine";
 
 type Message = { id: number; role: string; display_text: string | null; created_at: string };
@@ -110,7 +111,9 @@ export function Chat({ orderId, messages, enabled }: { orderId: string; messages
           <li className="flex flex-col gap-1" data-testid="chat-live">
             <span className="text-xs text-zinc-500">{c.claude}</span>
             {live ? (
-              <p className="whitespace-pre-wrap rounded-lg bg-zinc-100 px-3 py-2 dark:bg-zinc-900">{live}</p>
+              <div className="rounded-lg bg-zinc-100 px-3 py-2 dark:bg-zinc-900">
+                <Markdown text={live} />
+              </div>
             ) : (
               <p className="text-sm text-zinc-500" role="status">{c.thinking}</p>
             )}
@@ -157,7 +160,14 @@ function Bubble({ role, text, testId }: { role: string; text: string; testId?: s
   return (
     <li className={`flex flex-col gap-1 ${mine ? "items-end" : ""}`} data-testid={testId ?? (mine ? "chat-user" : "chat-claude")}>
       <span className="text-xs text-zinc-500">{mine ? c.you : c.claude}</span>
-      <p className={`max-w-[90%] whitespace-pre-wrap rounded-lg px-3 py-2 ${mine ? "bg-foreground text-background" : "bg-zinc-100 dark:bg-zinc-900"}`}>{text}</p>
+      {mine ? (
+        <p className="max-w-[90%] whitespace-pre-wrap rounded-lg bg-foreground px-3 py-2 text-background">{text}</p>
+      ) : (
+        // Ответы Claude — в Markdown (заголовки, **жирный**, списки, таблицы).
+        <div className="max-w-[90%] rounded-lg bg-zinc-100 px-3 py-2 dark:bg-zinc-900">
+          <Markdown text={text} />
+        </div>
+      )}
     </li>
   );
 }

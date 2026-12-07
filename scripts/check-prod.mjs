@@ -42,8 +42,8 @@ if (clientSignIn.error) throw clientSignIn.error;
 const clientCookie = [...clientJar].map(([n, v]) => `${n}=${v}`).join("; ");
 
 const results = [];
-async function check(name, path, cookieHeader, test) {
-  const res = await fetch(site + path, { headers: cookieHeader ? { cookie: cookieHeader } : {}, redirect: "manual" });
+async function check(name, path, cookieHeader, test, init = {}) {
+  const res = await fetch(site + path, { ...init, headers: { ...(cookieHeader ? { cookie: cookieHeader } : {}), ...init.headers }, redirect: "manual" });
   const html = await res.text();
   const ok = test(res, html);
   results.push(ok);
@@ -61,6 +61,11 @@ try {
     r.status === 200 && (r.headers.get("content-type") || "").includes("text/csv") && h.replace(/^\uFEFF/, "").startsWith("email,created_at"));
   await check("клиент: /admin — настоящий 404", "/admin", clientCookie, (r, h) => r.status === 404 && !h.includes("Вы вошли как"));
   await check("клиент: CSV листа ожидания — 404", "/admin/waitlist/csv", clientCookie, (r) => r.status === 404);
+  await check("клиент: чат с Claude — 404", "/admin/orders/00000000-0000-4000-8000-000000000000/chat", clientCookie, (r) => r.status === 404, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text: "проверка" }),
+  });
 } finally {
   await ssr.auth.signOut({ scope: "local" });
   await clientSsr.auth.signOut({ scope: "local" });
