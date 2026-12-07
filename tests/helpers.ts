@@ -70,6 +70,15 @@ export async function cleanupUsers(userIds: string[]) {
   if (orders.error) throw orders.error;
   const orderIds = orders.data.map((o) => o.id);
   if (orderIds.length) {
+    // Файлы генераций: <заказ>/<сцена>/<id>.<ext>.
+    for (const orderId of orderIds) {
+      const { data: scenes } = await admin.storage.from("generations").list(orderId);
+      for (const scene of scenes ?? []) {
+        const { data: files } = await admin.storage.from("generations").list(`${orderId}/${scene.name}`);
+        const paths = (files ?? []).map((f) => `${orderId}/${scene.name}/${f.name}`);
+        if (paths.length) await admin.storage.from("generations").remove(paths);
+      }
+    }
     await admin.from("payments").delete().in("order_id", orderIds);
     const del = await admin.from("orders").delete().in("id", orderIds);
     if (del.error) throw del.error;

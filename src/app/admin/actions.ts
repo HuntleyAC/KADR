@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { requireAdmin } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fieldErrors, type FieldErrors } from "@/lib/orders/schema";
@@ -11,6 +12,8 @@ import { z } from "zod";
 import { CHAT_STATUSES, currentPrompt, getSpend } from "@/lib/claude/engine";
 import { t } from "@/content";
 import { sceneCount } from "@/lib/claude/request";
+import * as gen from "@/lib/higgsfield/generations";
+import { webhookBase } from "@/lib/higgsfield/webhook-base";
 
 // ВСЕ действия админки начинаются с `const user = await requireAdmin();` —
 // до любого обращения к базе секретным ключом. Это проверяет тест
@@ -89,8 +92,9 @@ export async function cancelOrder(orderId: string, _prev: AdminFormState, fd: Fo
     p_comment: reason,
   });
   if (error) return dbError(error.message);
-  // Фото отменённого заказа больше не нужны — удаляем сразу.
+  // Фото и файлы генераций отменённого заказа больше не нужны — удаляем сразу.
   const photos = await deleteOrderPhotos(orderId);
+  await gen.deleteGenerationFiles(createAdminClient(), orderId, { keepSelected: false }).catch((e) => console.error("cancel: generation files:", e));
   revalidatePath(`/admin/orders/${orderId}`);
   return photos.left ? { formError: "photos_left" } : { saved: true };
 }
@@ -248,4 +252,41 @@ export async function refreshPrompt(orderId: string): Promise<AdminFormState> {
   }
   revalidatePath(`/admin/orders/${orderId}`);
   return { saved: true };
+}
+
+// --- Генерации Higgsfield (фаза 5) ---------------------------------------------
+// Claude только предлагает; деньги тратятся после кнопки «Сгенерировать» здесь.
+
+function generationResult(orderId: string, r: gen.ActionResult): AdminFormState {
+  revalidatePath(`/admin/orders/${orderId}`);
+  if (r.ok) return { saved: true };
+  return { formError: `generation_${r.error}` };
+}
+
+async function generationCall(orderId: string, run: (admin: ReturnType<typeof createAdminClient>, base: string | null) => Promise<gen.ActionResult>) {
+  try {
+    return generationResult(orderId, await run(createAdminClient(), webhookBase(await headers())));
+  } catch (e) {
+    return dbError(e instanceof Error ? e.message : String(e));
+  }
+}
+
+export async function confirmGeneration(orderId: string, batchId: string): Promise<AdminFormState> {
+  await requireAdmin();
+  return generationCall(orderId, (admin, base) => gen.confirmBatch(admin, orderId, batchId, base));
+}
+
+export async function rejectGeneration(orderId: string, batchId: string): Promise<AdminFormState> {
+  await requireAdmin();
+  return generationCall(orderId, (admin) => gen.rejectBatch(admin, orderId, batchId));
+}
+
+export async function retryGeneration(orderId: string, id: string): Promise<AdminFormState> {
+  await requireAdmin();
+  return generationCall(orderId, (admin, base) => gen.retryGeneration(admin, orderId, id, base));
+}
+
+export async function selectGeneration(orderId: string, id: string): Promise<AdminFormState> {
+  await requireAdmin();
+  return generationCall(orderId, (admin) => gen.selectGeneration(admin, orderId, id));
 }

@@ -5,12 +5,14 @@
 // Ответы:
 //   после результата инструмента           → «Сцены записаны…», end_turn;
 //   в сообщении админа есть «[дорого]»      → ответ на 1 млн выходных токенов ($20), end_turn;
+//   «[кадр]»                               → generate_keyframe: сцена 1, 2 варианта;
+//   «[видео]»                              → generate_video: сцена 1, 1 дубль;
 //   иначе                                  → текст + update_scenes на все сцены заказа.
 //   GET /__requests — запросы, POST /__reset — очистить.
 //
-// Подпись блока рассуждений, как у настоящего API, привязана к системному промпту:
-// если в истории есть блок, подписанный другим промптом, — 400 «bound to a different
-// conversation» (так проверяется «Обновить промпт до текущего»).
+// Подпись блока рассуждений, как у настоящего API, привязана к системному промпту и набору
+// инструментов: если в истории есть блок, подписанный с другими, — 400 «bound to a different
+// conversation» (так проверяется «Обновить промпт до текущего» и смена инструментов).
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 
@@ -31,12 +33,28 @@ function reply(body) {
   const scenes = Number(context.match(/— (\d+) сцен/)?.[1] ?? 3);
   const hero = context.match(/\\n1\. ([^ ]+) —/)?.[1] ?? "Герой";
 
-  if (blocks.some((b) => b.type === "tool_result")) {
+  const result = blocks.find((b) => b.type === "tool_result");
+  if (result) {
+    const said = typeof result.content === "string" ? result.content : JSON.stringify(result.content);
+    if (said.includes("Предложено")) return { text: "Предложение ждёт вашей кнопки в карточке.", stop: "end_turn", output: 30 };
+    if (result.is_error) return { text: `Не получилось: ${said}`, stop: "end_turn", output: 30 };
     return { text: "Сцены записаны. Посмотрите редактор.", stop: "end_turn", output: 40 };
   }
   const userText = blocks.map((b) => b.text ?? "").join("\n");
   if (userText.includes("[дорого]")) {
     return { text: "Дорогой ответ.", stop: "end_turn", output: 1_000_000 };
+  }
+  if (userText.includes("[кадр]")) {
+    return { text: "Предлагаю кадры первой сцены.", stop: "tool_use", output: 80, toolName: "generate_keyframe", tool: { scene: 1, count: 2 } };
+  }
+  if (userText.includes("[видео]")) {
+    return {
+      text: "Предлагаю видео первой сцены.",
+      stop: "tool_use",
+      output: 80,
+      toolName: "generate_video",
+      tool: { scene: 1, count: 1, motion_prompt: "slow push-in towards the face" },
+    };
   }
   return {
     text: `Предлагаю **сценарий** из ${scenes} сцен.\n\n- первая сцена — знакомство\n- последняя — финал`,
@@ -57,7 +75,8 @@ function reply(body) {
 
 const systemHash = (body) =>
   createHash("sha256")
-    .update((Array.isArray(body.system) ? body.system.map((b) => b.text).join("\n") : String(body.system ?? "")))
+    .update(Array.isArray(body.system) ? body.system.map((b) => b.text).join("\n") : String(body.system ?? ""))
+    .update(JSON.stringify(body.tools ?? []))
     .digest("hex")
     .slice(0, 12);
 
@@ -100,7 +119,7 @@ function events(r, cached, hash) {
   ];
   if (r.tool) {
     list.push(
-      { type: "content_block_start", index: 2, content_block: { type: "tool_use", id: `toolu_mock_${counter}`, name: "update_scenes", input: {} } },
+      { type: "content_block_start", index: 2, content_block: { type: "tool_use", id: `toolu_mock_${counter}`, name: r.toolName ?? "update_scenes", input: {} } },
       { type: "content_block_delta", index: 2, delta: { type: "input_json_delta", partial_json: JSON.stringify(r.tool) } },
       { type: "content_block_stop", index: 2 },
     );

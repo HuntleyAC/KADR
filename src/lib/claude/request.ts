@@ -1,5 +1,5 @@
 // Сборка запроса к Claude. У API нет памяти — каждый раз собираем заново:
-//   tools    — update_scenes (одинаков для всех заказов);
+//   tools    — update_scenes + инструменты генераций (одинаковы для всех заказов);
 //   system   — системный промпт из справочника + шаблон стиля      [метка кэша 1];
 //   messages — данные заказа и фото героев (первое сообщение)      [метка кэша 2],
 //              затем переписка из ai_messages как есть              [авто-метка на конце].
@@ -13,11 +13,18 @@ import { t } from "@/content";
 import { STORY_FIELDS, type Story } from "@/lib/orders/schema";
 import { orderNumber } from "@/lib/orders/format";
 import { updateScenesTool, type SceneRow } from "./scenes-tool";
+import { generationTools } from "./generation-tools";
 import type { Database, Json } from "@/lib/supabase/database.types";
 
 type Enums = Database["public"]["Enums"];
 
 export const MAX_TOKENS = 32_000;
+
+// Версия набора инструментов и инструкций «Как работать». Они — часть «подписи»
+// рассуждений Claude: при смене версии старые рассуждения убираются из истории
+// заказа (как при «Обновить промпт до текущего»). Менять при любой правке
+// инструментов или текста «Как работать».
+export const TOOLS_VERSION = "2026-12-08-generations";
 const CACHE: Anthropic.CacheControlEphemeral = { type: "ephemeral" };
 
 export type ContextPhoto = { mediaType: "image/jpeg"; data: string };
@@ -62,6 +69,8 @@ export function buildSystem(ctx: OrderContext): Anthropic.TextBlockParam[] {
     "## Как работать",
     "Сцены сохраняй только инструментом update_scenes — админ видит их в редакторе сцен и может править руками.",
     "Если админ поправил сцены, перед его сообщением придёт их текущее состояние — опирайся на него.",
+    "Кадры и видео предлагай инструментами generate_keyframe и generate_video, когда админ попросит. Они тратят деньги, поэтому запускает их только админ кнопкой в карточке; ты лишь предлагаешь, с оценкой стоимости.",
+    "Видео делается только из кадра, который выбрал админ. Что готово и что выбрано — смотри get_generation_status.",
     "Отвечай админу по-русски, коротко и по делу.",
   ].join("\n");
   return [{ type: "text", text, cache_control: CACHE }];
@@ -130,7 +139,7 @@ export function buildRequest(ctx: OrderContext, rows: StoredMessage[], model: st
   return {
     model,
     max_tokens: MAX_TOKENS,
-    tools: [updateScenesTool],
+    tools: [updateScenesTool, ...generationTools],
     system: buildSystem(ctx),
     messages: [buildContextMessage(ctx), ...buildHistory(rows, model)],
     // Авто-метка: кэширует растущую переписку, сдвигаясь к концу с каждым сообщением.

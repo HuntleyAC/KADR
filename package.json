@@ -10,7 +10,7 @@
     "prepare": "git config core.hooksPath .githooks || true",
     "check:secrets": "scripts/check-secrets.sh --all",
     "test": "vitest run src",
-    "test:rls": "vitest run tests/rls.test.ts tests/orders.test.ts tests/chat.test.ts",
+    "test:rls": "vitest run --no-file-parallelism tests/rls.test.ts tests/orders.test.ts tests/chat.test.ts tests/generations.test.ts",
     "db:types": "supabase gen types typescript --remote --schema public > src/lib/supabase/database.types.ts",
     "db:push": "supabase db push --remote",
     "test:smoke": "vitest run tests/smoke.test.ts",
@@ -21,6 +21,7 @@
     "telegram:chat-id": "node --env-file=.env.local scripts/telegram-chat-id.mjs",
     "telegram:test": "node --env-file=.env.local scripts/telegram-test.mjs",
     "test:claude": "vitest run --silent=false tests/claude.live.test.ts",
+    "test:higgsfield": "vitest run --silent=false tests/higgsfield.live.test.ts",
     "higgsfield:prices": "node --env-file=.env.local scripts/higgsfield-prices.mjs",
     "higgsfield:compare": "node --env-file=.env.local scripts/higgsfield-compare.mjs",
     "higgsfield:video": "node --env-file=.env.local scripts/higgsfield-video.mjs"
@@ -36,6 +37,7 @@
     "remark-gfm": "^4.0.1",
     "server-only": "^0.0.1",
     "sharp": "^0.35.6",
+    "standardwebhooks": "^1.4.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {

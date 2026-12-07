@@ -12,6 +12,8 @@ import { CHAT_STATUSES } from "@/lib/claude/engine";
 import { sceneCount } from "@/lib/claude/request";
 import { Chat } from "./chat";
 import { CostSummary, ScenesEditor } from "./work";
+import { Generations } from "./generations";
+import { higgsfieldConfigured } from "@/lib/higgsfield/client";
 
 export const instant = false;
 
@@ -23,10 +25,12 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const data = await getOrderForAdmin(id);
   if (!data) notFound();
-  const { order, heroes, styleName, events, payments, clientEmail, messages, scenes, spend, usdKztRate, prompt } = data;
+  const { order, heroes, styleName, events, payments, clientEmail, messages, scenes, spend, usdKztRate, prompt, generations } = data;
   const inWork = (CHAT_STATUSES as readonly string[]).includes(order.status);
   // Чат и сцены — после оплаты; у доставленного или отменённого остаются для просмотра.
-  const showWork = inWork || messages.length > 0 || scenes.length > 0;
+  const showWork = inWork || messages.length > 0 || scenes.length > 0 || generations.length > 0;
+  // Оценка предложенных, но ещё не запущенных генераций — чтобы заранее показать нехватку лимита.
+  const proposedUsd = generations.filter((g) => g.status === "proposed").reduce((s, g) => s + Number(g.estimate_usd), 0);
   const number = orderNumber(order.number);
   const next = NEXT_STEP[order.status as keyof typeof NEXT_STEP];
   const photoCount = heroes.reduce((n, h) => n + h.photos.length, 0);
@@ -94,7 +98,7 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
 
       {showWork && (
         <>
-          <CostSummary orderId={order.id} spend={spend} rate={usdKztRate} />
+          <CostSummary orderId={order.id} spend={spend} rate={usdKztRate} proposedUsd={inWork ? proposedUsd : 0} />
           <section className="flex flex-col gap-2 rounded-xl border border-zinc-300 p-5 text-sm dark:border-zinc-700" data-testid="prompt-snapshot">
             <h2 className="text-xl font-semibold">{t.admin.prompt.title}</h2>
             {prompt.snapshotAt ? (
@@ -119,6 +123,7 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
             heroes={heroes.map((h) => ({ id: h.id, name: h.name }))}
             editable={inWork}
           />
+          <Generations orderId={order.id} items={generations} editable={inWork} configured={higgsfieldConfigured()} />
         </>
       )}
 

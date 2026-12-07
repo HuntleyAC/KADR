@@ -9,6 +9,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { admin, anon, makePaidOrder, testUsers, type TestUser } from "./helpers";
 import { currentPrompt, getSpend, runChatTurn, type ChatEvent } from "@/lib/claude/engine";
+import { TOOLS_VERSION } from "@/lib/claude/request";
 
 const users = testUsers("chat-test");
 let C: TestUser;
@@ -287,5 +288,58 @@ describe("снимок промпта заказа", () => {
     const events: ChatEvent[] = [];
     await runChatTurn({ admin, anthropic: failing, model: MODEL, orderId, actorId: C.id, text: "Привет", emit: (e) => events.push(e) });
     expect(events).toEqual([{ type: "error", code: "prompt_mismatch" }]);
+  });
+
+  it("смена набора инструментов (TOOLS_VERSION) убирает рассуждения, подписанные со старыми инструментами", async () => {
+    const { orderId } = await makePaidOrder(C, { photos: 1 });
+    await turn(orderId, fakeClaude([answer("sig-a", "Первый")]), "Раз");
+    const { data: fresh } = await admin.from("order_ai_state").select("tools_version, thinking_cutoff_id").eq("order_id", orderId).single();
+    expect(fresh).toEqual({ tools_version: TOOLS_VERSION, thinking_cutoff_id: null });
+
+    // Заказ начат со старым набором инструментов.
+    await admin.from("order_ai_state").update({ tools_version: "old" }).eq("order_id", orderId);
+    const second = fakeClaude([answer("sig-b", "Второй")]);
+    await turn(orderId, second, "Два");
+    expect(thinkingIn(second.requests[0])).toEqual([]);
+    const { data: state } = await admin.from("order_ai_state").select("tools_version, thinking_cutoff_id").eq("order_id", orderId).single();
+    expect(state?.tools_version).toBe(TOOLS_VERSION);
+    expect(state?.thinking_cutoff_id).not.toBeNull();
+
+    // Дальше версия та же — новые рассуждения остаются в истории.
+    const third = fakeClaude([answer("sig-c", "Третий")]);
+    await turn(orderId, third, "Три");
+    expect(thinkingIn(third.requests[0])).toEqual(["sig-b"]);
+  });
+});
+
+describe("инструменты генераций в чате", () => {
+  it("статус, неверная сцена и кадр без промпта сцены — без обращения к Higgsfield", async () => {
+    const { orderId } = await makePaidOrder(C, { photos: 1 });
+    const use = (name: string, input: unknown, id: string) => ({ type: "tool_use", id, name, input }) as Anthropic.ToolUseBlock;
+    const claude = fakeClaude([
+      {
+        content: [
+          text("Проверю."),
+          use("get_generation_status", {}, "toolu_a"),
+          use("generate_keyframe", { scene: 99 }, "toolu_b"),
+          use("generate_keyframe", { scene: 1 }, "toolu_c"),
+          use("generate_video", { scene: 1, motion_prompt: "push-in" }, "toolu_d"),
+        ],
+        stop_reason: "tool_use",
+      },
+      { content: [text("Понял.")], stop_reason: "end_turn" },
+    ]);
+    const events = await turn(orderId, claude, "Сделай кадры");
+    const tools = events.filter((e) => e.type === "tool");
+    expect(tools).toEqual([
+      { type: "tool", ok: true, summary: "Генераций пока нет. Модель видео сейчас: Kling 3.0 Pro 1080p." },
+      { type: "tool", ok: false, summary: "В ролике 6 сцен — сцены 99 нет." },
+      { type: "tool", ok: false, summary: "У сцены 1 нет промпта — сначала сохрани её через update_scenes." },
+      { type: "tool", ok: false, summary: "У сцены 1 нет выбранного кадра. Видео делается из кадра, который выбрал админ." },
+    ]);
+    // В запросе Claude — все инструменты генераций.
+    expect(claude.requests[0].tools?.map((t) => (t as { name: string }).name)).toEqual(["update_scenes", "estimate_generation", "generate_keyframe", "generate_video", "get_generation_status"]);
+    const { count } = await admin.from("generations").select("id", { count: "exact", head: true }).eq("order_id", orderId);
+    expect(count).toBe(0);
   });
 });

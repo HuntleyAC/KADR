@@ -1,6 +1,7 @@
 // Настройки из таблицы settings: ключи, правила проверки и разбор значений.
 // Без зависимостей от Next.js — чтобы тестировать.
 import { z } from "zod";
+import { DEFAULT_VIDEO_MODEL, parseVideoModel, VIDEO_MODEL_IDS } from "@/lib/higgsfield/models";
 
 export const kaspiSchema = z.object({
   recipient: z.string().trim().max(120),
@@ -24,6 +25,7 @@ export const paramsSchema = z.object({
   order_spend_limit_usd_30: limitUsd(),
   order_spend_limit_usd_60: limitUsd(),
   order_spend_limit_usd_120: limitUsd(),
+  higgsfield_video_model: z.enum(VIDEO_MODEL_IDS as [string, ...string[]], { error: "invalid" }).default(DEFAULT_VIDEO_MODEL),
   turnaround_text: z.string().trim().min(1, { error: "required" }).max(100),
   photo_retention_days: z.coerce.number({ error: "invalid" }).int({ error: "invalid" }).min(1, { error: "invalid" }).max(365, { error: "invalid" }),
 });
@@ -65,6 +67,7 @@ export function readSettings(rows: { key: string; value: unknown }[]): AdminSett
     order_spend_limit_usd_30: num(spendLimitKey(30), DEFAULT_SPEND_LIMIT_USD[30]),
     order_spend_limit_usd_60: num(spendLimitKey(60), DEFAULT_SPEND_LIMIT_USD[60]),
     order_spend_limit_usd_120: num(spendLimitKey(120), DEFAULT_SPEND_LIMIT_USD[120]),
+    higgsfield_video_model: parseVideoModel(m.get("higgsfield_video_model")),
     turnaround_text: str("turnaround_text", ""),
     photo_retention_days: num("photo_retention_days", 30),
     claude_system_prompt: str("claude_system_prompt", ""),

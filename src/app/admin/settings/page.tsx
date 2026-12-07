@@ -1,3 +1,4 @@
+import { VIDEO_MODEL_IDS, VIDEO_MODELS } from "@/lib/higgsfield/models";
 import { t } from "@/content";
 import { requireAdmin } from "@/lib/auth/session";
 import { getAdminSettings } from "@/lib/admin/queries";
@@ -104,6 +105,7 @@ export default async function AdminSettingsPage() {
             usd_kzt_rate: s.usdRate,
             default_keyframe_variants: s.keyframeVariants,
             default_video_takes: s.videoTakes,
+            higgsfield_video_model: s.videoModel,
             order_spend_limit_usd_30: s.spendLimit(30),
             order_spend_limit_usd_60: s.spendLimit(60),
             order_spend_limit_usd_120: s.spendLimit(120),
@@ -133,6 +135,15 @@ export default async function AdminSettingsPage() {
             </Field>
             <Field label={s.videoTakes}>
               <input name="default_video_takes" type="number" min={1} max={10} defaultValue={settings.default_video_takes} className={inputClass} />
+            </Field>
+            <Field label={s.videoModel}>
+              <select name="higgsfield_video_model" defaultValue={settings.higgsfield_video_model} className={inputClass} data-testid="video-model">
+                {VIDEO_MODEL_IDS.map((id) => (
+                  <option key={id} value={id}>
+                    {VIDEO_MODELS[id].label}
+                  </option>
+                ))}
+              </select>
             </Field>
             <Field label={s.turnaround}>
               <input name="turnaround_text" defaultValue={settings.turnaround_text} maxLength={100} className={inputClass} />

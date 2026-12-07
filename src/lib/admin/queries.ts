@@ -5,6 +5,7 @@ import { getHeroesWithPhotos } from "@/lib/orders/queries";
 import { readSettings } from "./settings";
 import { currentPrompt, getSpend, readPromptSnapshot, samePrompt } from "@/lib/claude/engine";
 import type { Database } from "@/lib/supabase/database.types";
+import { signedUrls } from "@/lib/higgsfield/generations";
 
 // Чтение для админки — секретным ключом, но только после requireAdmin():
 // каждая функция проверяет админа сама, чтобы её нельзя было вызвать «мимо».
@@ -45,7 +46,7 @@ export async function getOrderForAdmin(orderId: string) {
   if (error) throw error;
   if (!order) return null;
 
-  const [heroes, style, events, payments, owner, messages, scenes, spend, rate, snapshot, current] = await Promise.all([
+  const [heroes, style, events, payments, owner, messages, scenes, spend, rate, snapshot, current, gens] = await Promise.all([
     getHeroesWithPhotos(orderId, admin),
     order.style_id ? admin.from("styles").select("name").eq("id", order.style_id).maybeSingle() : Promise.resolve({ data: null }),
     admin.from("order_events").select("id, from_status, to_status, actor_id, comment, created_at").eq("order_id", orderId).order("created_at"),
@@ -62,7 +63,17 @@ export async function getOrderForAdmin(orderId: string) {
     admin.from("settings").select("value").eq("key", "usd_kzt_rate").maybeSingle(),
     readPromptSnapshot(admin, orderId),
     currentPrompt(admin, orderId),
+    admin
+      .from("generations")
+      .select("id, scene_number, kind, batch_id, model, prompt, status, estimate_usd, cost_usd, file_path, error, selected, source_id, created_at")
+      .eq("order_id", orderId)
+      .neq("status", "rejected")
+      .order("scene_number")
+      .order("created_at"),
   ]);
+  if (gens.error) throw gens.error;
+  // Файлы генераций — в закрытом хранилище: ссылки на час.
+  const urls = await signedUrls(admin, gens.data.flatMap((g) => (g.file_path ? [g.file_path] : [])));
 
   // Кто сделал запись в журнале: админ определяется по его аккаунту (ADMIN_EMAILS),
   // а не по тому, чей это заказ, — у тестового заказа админ и клиент совпадают.
@@ -83,6 +94,7 @@ export async function getOrderForAdmin(orderId: string) {
     spend,
     usdKztRate: typeof rate.data?.value === "number" ? rate.data.value : null,
     // Снимок промпта заказа и отличается ли он от текущих Справочников.
+    generations: gens.data.map((g) => ({ ...g, url: g.file_path ? (urls.get(g.file_path) ?? null) : null })),
     prompt: { snapshotAt: snapshot?.at ?? null, differs: Boolean(snapshot && current && !samePrompt(snapshot, current)) },
   };
 }

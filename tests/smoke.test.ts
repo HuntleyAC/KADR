@@ -158,7 +158,8 @@ beforeAll(async () => {
     // ORDERS_OPEN=false — проверяем режим «до запуска», как на продакшене сейчас.
     // Открытый режим проходит e2e (playwright.config.ts).
     // Telegram выключен: тесты не шлют уведомления владельцу.
-    env: { ...process.env, NEXT_DIST_DIR: ".next-smoke", ORDERS_OPEN: "false", TELEGRAM_BOT_TOKEN: "" },
+    // Higgsfield — на несуществующий адрес: smoke ничего не генерирует и денег не тратит.
+    env: { ...process.env, NEXT_DIST_DIR: ".next-smoke", ORDERS_OPEN: "false", TELEGRAM_BOT_TOKEN: "", HIGGSFIELD_BASE_URL: "http://127.0.0.1:9", HIGGSFIELD_API_KEY: "" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   server.stdout?.on("data", (d) => (serverLog += d));
@@ -269,6 +270,11 @@ describe("клиент после входа", () => {
     expect(count).toBe(0);
   });
 
+  it("опрос генераций ему недоступен (404)", async () => {
+    const res = await fetch(`${BASE}/admin/orders/${paidOrder.id}/generations`, { method: "POST", headers: { cookie: cookies.client }, redirect: "manual" });
+    expect(res.status).toBe(404);
+  });
+
   it("ни одна страница админки и выгрузка CSV ему не открываются (404)", async () => {
     for (const path of ["/admin/settings", "/admin/waitlist", "/admin/waitlist/csv", `/admin/orders/${testOrder.id}`, "/admin?status=all"]) {
       const r = await get(path, cookies.client);
@@ -312,7 +318,7 @@ describe("админ после входа", () => {
   it("в оплаченном заказе видит расходы, чат с Claude и редактор сцен", async () => {
     const r = await get(`/admin/orders/${paidOrder.id}`, cookies.admin);
     expect(r.status).toBe(200);
-    for (const text of ["Расходы по заказу", "Промпт заказа", "Снимка пока нет", "Чат с Claude", "Переписки пока нет", "Сцены", "Сцена 3", "ещё не написана"]) {
+    for (const text of ["Расходы по заказу", "Промпт заказа", "Снимка пока нет", "Чат с Claude", "Переписки пока нет", "Сцены", "Сцена 3", "ещё не написана", "Кадры и видео", "Генераций пока нет", "Higgsfield не настроен"]) {
       expect(r.html, text).toContain(text);
     }
     expect(r.html).not.toContain("Сцена 4");
@@ -321,6 +327,18 @@ describe("админ после входа", () => {
   it("гость к чату не попадает", async () => {
     const res = await fetch(`${BASE}/admin/orders/${paidOrder.id}/chat`, { method: "POST", body: "{}", redirect: "manual" });
     expect([307, 404]).toContain(res.status);
+  });
+
+  it("webhook Higgsfield без подписи или с чужой подписью — 401", async () => {
+    const body = JSON.stringify({ request_id: "req_fake", status: "completed", payload: { images: [{ url: "https://example.com/x.jpg" }] } });
+    const unsigned = await fetch(`${BASE}/api/higgsfield/webhook`, { method: "POST", body });
+    expect(unsigned.status).toBe(401);
+    const forged = await fetch(`${BASE}/api/higgsfield/webhook`, {
+      method: "POST",
+      body,
+      headers: { "webhook-id": "msg_1", "webhook-timestamp": String(Math.floor(Date.now() / 1000)), "webhook-signature": "v1,AAAA" },
+    });
+    expect(forged.status).toBe(401);
   });
 
   it("несуществующий заказ в админке — 404", async () => {
@@ -334,7 +352,7 @@ describe("админ после входа", () => {
     expect(r.status).toBe(200);
     // Название стиля — из базы: админ может его переименовать.
     const { data: style } = await admin.from("styles").select("name").order("sort").limit(1).single();
-    for (const text of ["Реквизиты Kaspi", "Цены, ₸", "Параметры", "Стили", style!.name, "Системный промпт Claude"]) {
+    for (const text of ["Реквизиты Kaspi", "Цены, ₸", "Параметры", "Стили", style!.name, "Системный промпт Claude", "Модель видео (Higgsfield)", "Kling 3.0 Pro 1080p"]) {
       expect(r.html, text).toContain(text);
     }
   });

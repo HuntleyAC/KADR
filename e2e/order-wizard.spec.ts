@@ -15,6 +15,7 @@ import { parseAdminEmails } from "../src/lib/auth/admin-emails";
 
 const users = testUsers("e2e-test");
 const MOCK_CLAUDE = "http://localhost:3299";
+const MOCK_HF = "http://localhost:3298";
 const browserErrors: string[] = [];
 
 // Вход без письма: создаём пользователя и кладём в браузер cookie сессии
@@ -79,6 +80,8 @@ test.afterAll(async () => {
 });
 
 test("клиент создаёт заказ с фото, админ отмечает оплату и меняет статус", async ({ page, context, browser }) => {
+  // Весь путь от мастера до генераций и отмены — длинный сценарий.
+  test.setTimeout(300_000);
   // Next.js 16 хранит скрытые копии открытых ранее страниц (для мгновенного
   // «назад»), поэтому ищем только в видимом <main> текущей страницы.
   const main = () => page.getByRole("main");
@@ -360,6 +363,51 @@ test("клиент создаёт заказ с фото, админ отмеч�
   const firstAfter = afterChange[0];
   expect(firstAfter.messages.flatMap((m) => m.content).filter((b) => b.type === "thinking")).toEqual([]);
 
+  // Генерации (заглушка e2e/mock-higgsfield.mjs): Claude предлагает → админ запускает →
+  // кадр выбран → видео из него → файлы в Storage, стоимость в расходах.
+  await fetch(`${MOCK_HF}/__reset`, { method: "POST" });
+  const gens = adminMain().getByTestId("generations");
+  const scene1 = gens.getByTestId("generations-scene-1");
+  await send("[кадр]");
+  await expect(chat.getByTestId("chat-claude").filter({ hasText: "Предложение ждёт вашей кнопки" }).last()).toBeVisible();
+  let proposal = gens.getByTestId("generation-proposal");
+  await expect(proposal).toContainText("Сцена 1: кадр, 2 вар.");
+  // Деньги не тратятся до кнопки: у Higgsfield ничего не запущено.
+  expect((await (await fetch(`${MOCK_HF}/__state`)).json()).submits).toEqual([]);
+  await expect(proposal.getByTestId("proposal-estimate")).toHaveText(/^Оценка \$0\.\d\d$/);
+  await proposal.getByRole("button", { name: "Сгенерировать" }).click();
+  await expect(scene1.locator('[data-kind="keyframe"][data-status="completed"]')).toHaveCount(2, { timeout: 30_000 });
+  await expect(gens.getByTestId("generation-proposal")).toHaveCount(0);
+  await expect(adminMain().getByTestId("cost-higgsfield")).not.toHaveText("$0.00");
+  await expect(scene1.locator('[data-kind="keyframe"] img')).toHaveCount(2);
+  await scene1.locator('[data-kind="keyframe"]').first().getByRole("button", { name: "Выбрать" }).click();
+  await expect(scene1.locator('[data-kind="keyframe"][data-selected="true"]')).toHaveCount(1);
+
+  await send("[видео]");
+  proposal = gens.getByTestId("generation-proposal");
+  await expect(proposal).toContainText("Сцена 1: видео 10 с, 1 дубл.");
+  await expect(proposal.getByTestId("proposal-estimate")).toHaveText("Оценка $0.96");
+  await proposal.getByRole("button", { name: "Сгенерировать" }).click();
+  await expect(scene1.locator('[data-kind="video"][data-status="completed"]')).toHaveCount(1, { timeout: 30_000 });
+  await expect(scene1.locator('[data-kind="video"] video')).toHaveCount(1);
+
+  const { data: genRows } = await admin.from("generations").select("kind, status, cost_usd, file_path, source_id").eq("order_id", orderId);
+  expect(genRows?.map((g) => g.status).sort()).toEqual(["completed", "completed", "completed"]);
+  expect(genRows?.every((g) => g.file_path && Number(g.cost_usd) > 0)).toBe(true);
+  const { data: genFiles } = await admin.storage.from("generations").list(`${orderId}/1`);
+  expect(genFiles?.map((f) => f.name.split(".").pop()).sort()).toEqual(["jpg", "jpg", "mp4"]);
+  // Каждый webhook пришёл дважды, но файл скачан один раз; задачи у Higgsfield удалены.
+  const hf = (await (await fetch(`${MOCK_HF}/__state`)).json()) as {
+    submits: unknown[];
+    webhooks: { status: number }[];
+    downloads: Record<string, number>;
+    deleted: string[];
+  };
+  expect(hf.submits).toHaveLength(3);
+  expect(hf.webhooks.map((w) => w.status)).toEqual([200, 200, 200, 200, 200, 200]);
+  expect(Object.values(hf.downloads)).toEqual([1, 1, 1]);
+  expect(new Set(hf.deleted).size).toBe(3);
+
   await page.reload();
   await expect(main().getByTestId("order-status")).toHaveText("Пишем сценарий");
   await expect(main().getByTestId("order-note")).toContainText("Оплата получена");
@@ -380,6 +428,11 @@ test("клиент создаёт заказ с фото, админ отмеч�
   expect(photosLeft).toBe(0);
   const { data: files } = await admin.storage.from("hero-photos").list(`${user.id}/${orderId}`);
   expect(files ?? []).toEqual([]);
+  // Файлы генераций тоже удалены; записи (со стоимостью) остались.
+  const { data: genFilesLeft } = await admin.storage.from("generations").list(`${orderId}/1`);
+  expect(genFilesLeft ?? []).toEqual([]);
+  const { data: genAfter } = await admin.from("generations").select("file_path, cost_usd").eq("order_id", orderId);
+  expect(genAfter?.every((g) => g.file_path === null && Number(g.cost_usd) > 0)).toBe(true);
 
   await page.reload();
   await expect(main().getByTestId("order-status")).toHaveText("Отменён");

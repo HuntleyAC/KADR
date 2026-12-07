@@ -9,14 +9,19 @@ import sharp from "sharp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/supabase/database.types";
 import { costUsd, parsePrices, type Prices } from "./pricing";
-import { DEFAULT_SPEND_LIMIT_USD, spendLimitKey } from "@/lib/admin/settings";
+import { getSpend } from "@/lib/spend";
+import { WORK_STATUSES as CHAT_STATUSES } from "@/lib/spend";
 import { planSceneUpdate, type SceneRow } from "./scenes-tool";
-import { buildRequest, sceneCount, scenesSnapshot, type ContextPhoto, type OrderContext, type StoredMessage } from "./request";
+import { buildRequest, sceneCount, scenesSnapshot, TOOLS_VERSION, type ContextPhoto, type OrderContext, type StoredMessage } from "./request";
+import { estimateInput, keyframeInput, statusInput, videoInput } from "./generation-tools";
+import { generationSettings, proposeKeyframes, proposeVideos, type Generation } from "@/lib/higgsfield/generations";
+import { estimateKeyframeUsd, estimateVideoUsd, IMAGE_MODEL, VIDEO_MODELS, type VideoModelId } from "@/lib/higgsfield/models";
+import { HiggsfieldError, higgsfieldConfigured } from "@/lib/higgsfield/client";
 
 type Admin = SupabaseClient<Database>;
 
 // Чат доступен, пока заказ в работе: после оплаты и до доставки.
-export const CHAT_STATUSES = ["paid", "scripting", "in_production"] as const;
+export { WORK_STATUSES as CHAT_STATUSES } from "@/lib/spend";
 // Сколько шагов «ответ → инструмент → ответ» за одно сообщение админа.
 const MAX_STEPS = 6;
 const LOCK_SECONDS = 300;
@@ -31,60 +36,8 @@ export type ChatEvent =
   | { type: "done"; spentUsd: number }
   | { type: "error"; code: "status" | "busy" | "empty" | "auth" | "rate" | "overloaded" | "refusal" | "truncated" | "prompt_mismatch" | "api" | "internal" };
 
-// --- Расходы -------------------------------------------------------------------
-
-export type Spend = {
-  claudeUsd: number;
-  higgsfieldUsd: number;
-  totalUsd: number;
-  limitUsd: number;
-  extraUsd: number;
-  // Есть сообщения модели без тарифа — их стоимость не учтена.
-  unknownCost: boolean;
-  tokens: { input: number; output: number; cacheRead: number; cacheWrite: number };
-};
-
-export async function getSpend(admin: Admin, orderId: string): Promise<Spend> {
-  const { data: order } = await admin.from("orders").select("duration_sec").eq("id", orderId).maybeSingle();
-  const duration = order?.duration_sec ?? 0;
-  const [msgs, state, limit] = await Promise.all([
-    admin
-      .from("ai_messages")
-      .select("cost_usd, role, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens")
-      .eq("order_id", orderId),
-    admin.from("order_ai_state").select("spend_limit_extra_usd").eq("order_id", orderId).maybeSingle(),
-    // Лимит — свой для длины ролика (Справочники).
-    admin.from("settings").select("value").eq("key", spendLimitKey(duration)).maybeSingle(),
-  ]);
-  if (msgs.error) throw msgs.error;
-  let claudeUsd = 0;
-  let unknownCost = false;
-  const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-  for (const m of msgs.data) {
-    if (m.role !== "assistant") continue;
-    if (m.cost_usd === null) unknownCost = true;
-    else claudeUsd += Number(m.cost_usd);
-    tokens.input += m.input_tokens;
-    tokens.output += m.output_tokens;
-    tokens.cacheRead += m.cache_read_tokens;
-    tokens.cacheWrite += m.cache_write_tokens;
-  }
-  const base = typeof limit.data?.value === "number" ? limit.data.value : (DEFAULT_SPEND_LIMIT_USD[duration] ?? DEFAULT_SPEND_LIMIT_USD[60]);
-  const extraUsd = Number(state.data?.spend_limit_extra_usd ?? 0);
-  // Higgsfield появится в фазе 5.
-  const higgsfieldUsd = 0;
-  return {
-    claudeUsd: round(claudeUsd),
-    higgsfieldUsd,
-    totalUsd: round(claudeUsd + higgsfieldUsd),
-    limitUsd: base + extraUsd,
-    extraUsd,
-    unknownCost,
-    tokens,
-  };
-}
-
-const round = (n: number) => Math.round(n * 1_000_000) / 1_000_000;
+// --- Расходы — в @/lib/spend (общие для чата и генераций) -------------------
+export { getSpend, type Spend } from "@/lib/spend";
 
 // --- Контекст заказа ---------------------------------------------------------
 
@@ -242,7 +195,21 @@ export async function runChatTurn(opts: {
     ctx.systemPrompt = snap.data.system_prompt ?? "";
     ctx.styleName = snap.data.style_name || null;
     ctx.styleTemplate = snap.data.style_template ?? "";
-    const cutoff = snap.data.thinking_cutoff_id;
+    let cutoff = snap.data.thinking_cutoff_id;
+
+    // Инструменты и «Как работать» — тоже часть подписи рассуждений. Сменилась их
+    // версия — старые рассуждения убираем из истории (как при обновлении промпта).
+    const { data: aiState } = await admin.from("order_ai_state").select("tools_version").eq("order_id", orderId).maybeSingle();
+    if (aiState?.tools_version !== TOOLS_VERSION) {
+      const { data: last } = await admin.from("ai_messages").select("id").eq("order_id", orderId).order("id", { ascending: false }).limit(1).maybeSingle();
+      const patch: { tools_version: string; thinking_cutoff_id?: number } = { tools_version: TOOLS_VERSION };
+      if (last) {
+        cutoff = Math.max(cutoff ?? 0, last.id);
+        patch.thinking_cutoff_id = cutoff;
+      }
+      const { error: tvError } = await admin.from("order_ai_state").update(patch).eq("order_id", orderId);
+      if (tvError) throw tvError;
+    }
 
     const history = await admin
       .from("ai_messages")
@@ -309,7 +276,7 @@ export async function runChatTurn(opts: {
           results.push({ type: "tool_result", tool_use_id: use.id, is_error: true, content: "Ответ обрезан по длине — инструмент не выполнен. Передай сцены частями." });
           continue;
         }
-        const result = use.name === "update_scenes" ? await applyScenes(admin, orderId, use.input, ctx, count) : { ok: false, summary: `Нет инструмента ${use.name}.` };
+        const result = await runTool(admin, orderId, use, ctx, count, actorId);
         emit({ type: "tool", ok: result.ok, summary: result.summary });
         results.push({ type: "tool_result", tool_use_id: use.id, content: result.summary, ...(result.ok ? {} : { is_error: true }) });
       }
@@ -351,6 +318,125 @@ async function insertMessages(admin: Admin, rows: MessageInsert[]) {
   // инструмента без них); без этой опции недостающие поля ушли бы как null, а не default.
   const { error } = await admin.from("ai_messages").insert(rows, { defaultToNull: false });
   if (error) throw error;
+}
+
+type ToolResult = { ok: boolean; summary: string };
+
+async function runTool(admin: Admin, orderId: string, use: Anthropic.ToolUseBlock, ctx: OrderContext, count: number, actorId: string): Promise<ToolResult> {
+  try {
+    switch (use.name) {
+      case "update_scenes":
+        return await applyScenes(admin, orderId, use.input, ctx, count);
+      case "estimate_generation":
+      case "generate_keyframe":
+      case "generate_video":
+      case "get_generation_status":
+        return await generationTool(admin, orderId, use, count, actorId);
+      default:
+        return { ok: false, summary: `Нет инструмента ${use.name}.` };
+    }
+  } catch (e) {
+    console.error(`chat: tool ${use.name} failed:`, e instanceof Error ? e.message : e);
+    if (e instanceof HiggsfieldError && e.status === 401) return { ok: false, summary: "Higgsfield не принял ключ API — скажи админу проверить HIGGSFIELD_API_KEY." };
+    if (e instanceof HiggsfieldError) return { ok: false, summary: `Higgsfield ответил ошибкой (${e.code}). Попробуй позже.` };
+    return { ok: false, summary: "Инструмент не выполнился из-за внутренней ошибки. Попробуй ещё раз." };
+  }
+}
+
+const GEN_STATUS_RU: Record<string, string> = {
+  proposed: "ждёт подтверждения админа",
+  rejected: "отклонено",
+  queued: "в очереди",
+  submitting: "отправляется",
+  in_progress: "генерируется",
+  downloading: "скачивается",
+  completed: "готово",
+  failed: "ошибка",
+  nsfw: "отклонено модерацией",
+  canceled: "отменено",
+};
+
+async function generationTool(admin: Admin, orderId: string, use: Anthropic.ToolUseBlock, count: number, actorId: string): Promise<ToolResult> {
+  const badScene = (n: number): ToolResult | null => (n > count ? { ok: false, summary: `В ролике ${count} сцен — сцены ${n} нет.` } : null);
+  const settings = await generationSettings(admin);
+  if (use.name !== "get_generation_status" && !higgsfieldConfigured()) {
+    return { ok: false, summary: "Higgsfield не настроен на сервере (нет ключа API) — генерации пока недоступны. Скажи об этом админу." };
+  }
+
+  if (use.name === "get_generation_status") {
+    const p = statusInput.safeParse(use.input);
+    if (!p.success) return { ok: false, summary: "Неверные параметры get_generation_status." };
+    let q = admin
+      .from("generations")
+      .select("id, scene_number, kind, status, selected, estimate_usd, cost_usd, error")
+      .eq("order_id", orderId)
+      .neq("status", "rejected")
+      .order("scene_number")
+      .order("created_at");
+    if (p.data.scene) q = q.eq("scene_number", p.data.scene);
+    const { data, error } = await q;
+    if (error) throw error;
+    return { ok: true, summary: statusSummary(data, settings.videoModel) };
+  }
+
+  if (use.name === "estimate_generation") {
+    const p = estimateInput.safeParse(use.input);
+    if (!p.success) return { ok: false, summary: "Неверные параметры estimate_generation." };
+    const bad = badScene(p.data.scene);
+    if (bad) return bad;
+    if (p.data.kind === "keyframe") {
+      const { data: scene } = await admin.from("scenes").select("prompt, hero_ids").eq("order_id", orderId).eq("number", p.data.scene).maybeSingle();
+      const { count: photos } = await admin
+        .from("hero_photos")
+        .select("id", { count: "exact", head: true })
+        .in("hero_id", scene?.hero_ids.length ? scene.hero_ids : ["00000000-0000-0000-0000-000000000000"]);
+      const n = p.data.count ?? settings.keyframes;
+      const each = await estimateKeyframeUsd(scene?.prompt || "keyframe", photos ?? 0);
+      return { ok: true, summary: `Кадр сцены ${p.data.scene} (${IMAGE_MODEL.label}, ${photos ?? 0} фото референсами): $${each.toFixed(3)} за вариант, ${n} вариант(а) — $${(each * n).toFixed(2)}.` };
+    }
+    const n = p.data.count ?? settings.takes;
+    const each = await estimateVideoUsd(settings.videoModel, "camera move");
+    return { ok: true, summary: `Видео сцены ${p.data.scene} (${VIDEO_MODELS[settings.videoModel].label}, 10 с): $${each.toFixed(2)} за дубль, ${n} дубл(я) — $${(each * n).toFixed(2)}.` };
+  }
+
+  if (use.name === "generate_keyframe") {
+    const p = keyframeInput.safeParse(use.input);
+    if (!p.success) return { ok: false, summary: "Неверные параметры generate_keyframe." };
+    const bad = badScene(p.data.scene);
+    if (bad) return bad;
+    const r = await proposeKeyframes(admin, { orderId, scene: p.data.scene, count: p.data.count ?? settings.keyframes, createdBy: actorId });
+    return r.ok ? { ok: true, summary: r.summary } : { ok: false, summary: r.error };
+  }
+
+  const p = videoInput.safeParse(use.input);
+  if (!p.success) return { ok: false, summary: "Неверные параметры generate_video: нужны scene и motion_prompt." };
+  const bad = badScene(p.data.scene);
+  if (bad) return bad;
+  const r = await proposeVideos(admin, {
+    orderId,
+    scene: p.data.scene,
+    count: p.data.count ?? settings.takes,
+    motionPrompt: p.data.motion_prompt,
+    createdBy: actorId,
+  });
+  return r.ok ? { ok: true, summary: r.summary } : { ok: false, summary: r.error };
+}
+
+type GenRow = Pick<Generation, "id" | "scene_number" | "kind" | "status" | "selected" | "estimate_usd" | "cost_usd" | "error">;
+function statusSummary(rows: GenRow[], videoModel: VideoModelId) {
+  if (!rows.length) return `Генераций пока нет. Модель видео сейчас: ${VIDEO_MODELS[videoModel].label}.`;
+  const lines: string[] = [];
+  let scene = 0;
+  for (const g of rows) {
+    if (g.scene_number !== scene) {
+      scene = g.scene_number;
+      lines.push(`Сцена ${scene}:`);
+    }
+    const kind = g.kind === "keyframe" ? "кадр" : "видео";
+    const usd = g.status === "completed" ? `$${Number(g.cost_usd ?? g.estimate_usd).toFixed(2)}` : `оценка $${Number(g.estimate_usd).toFixed(2)}`;
+    lines.push(`- ${kind} ${g.id.slice(0, 8)}: ${GEN_STATUS_RU[g.status] ?? g.status}${g.selected ? ", ВЫБРАН админом" : ""}, ${usd}${g.error ? ` — ${g.error}` : ""}`);
+  }
+  return lines.join("\n");
 }
 
 async function applyScenes(admin: Admin, orderId: string, input: unknown, ctx: OrderContext, count: number) {

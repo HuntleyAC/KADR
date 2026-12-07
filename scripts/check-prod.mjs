@@ -57,6 +57,7 @@ try {
   await check("админ: в шапке есть «Админка» (ADMIN_EMAILS на хостинге верный)", "/", cookie, (r, h) => h.includes('href="/admin"'));
   await check("админ: /admin открывается", "/admin", cookie, (r, h) => h.includes("Вы вошли как"));
   await check("админ: справочники открываются", "/admin/settings", cookie, (r, h) => r.status === 200 && h.includes("Реквизиты Kaspi") && !h.includes("from the server but"));
+  await check("админ: лимит расходов свой для каждой длины ролика", "/admin/settings", cookie, (r, h) => h.includes("order_spend_limit_usd_120"));
   await check("админ: лист ожидания выгружается в CSV", "/admin/waitlist/csv", cookie, (r, h) =>
     r.status === 200 && (r.headers.get("content-type") || "").includes("text/csv") && h.replace(/^\uFEFF/, "").startsWith("email,created_at"));
   await check("клиент: /admin — настоящий 404", "/admin", clientCookie, (r, h) => r.status === 404 && !h.includes("Вы вошли как"));
@@ -65,6 +66,16 @@ try {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ text: "проверка" }),
+  });
+  await check("админ: в справочниках выбор модели видео", "/admin/settings", cookie, (r, h) => h.includes("higgsfield_video_model") && h.includes("Kling 3.0 Pro 1080p"));
+  await check("клиент: опрос генераций — 404", "/admin/orders/00000000-0000-4000-8000-000000000000/generations", clientCookie, (r) => r.status === 404, {
+    method: "POST",
+  });
+  // 401 — и без секрета на хостинге (webhook выключен), и с ним (подписи нет).
+  await check("webhook Higgsfield без подписи — 401", "/api/higgsfield/webhook", "", (r) => r.status === 401, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ request_id: "req_check", status: "completed" }),
   });
 } finally {
   await ssr.auth.signOut({ scope: "local" });

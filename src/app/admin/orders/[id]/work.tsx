@@ -95,8 +95,10 @@ const usd = (n: number) => `$${n.toFixed(2)}`;
 const num = (n: number) => n.toLocaleString("ru-RU");
 
 // Сводка расходов: Claude и Higgsfield отдельно, всего в $ и ₸, лимит.
-export function CostSummary({ orderId, spend, rate }: { orderId: string; spend: Spend; rate: number | null }) {
+export function CostSummary({ orderId, spend, rate, proposedUsd = 0 }: { orderId: string; spend: Spend; rate: number | null; proposedUsd?: number }) {
   const over = spend.totalUsd >= spend.limitUsd;
+  // Предложения Claude вместе с уже идущими генерациями не влезают в лимит.
+  const needMore = !over && proposedUsd > 0 && spend.totalUsd + spend.committedUsd + proposedUsd > spend.limitUsd + 1e-9;
   const base = spend.limitUsd - spend.extraUsd;
   const inputAll = spend.tokens.input + spend.tokens.cacheRead + spend.tokens.cacheWrite;
   const cachePct = inputAll ? Math.round((spend.tokens.cacheRead / inputAll) * 100) : 0;
@@ -110,7 +112,7 @@ export function CostSummary({ orderId, spend, rate }: { orderId: string; spend: 
         </div>
         <div>
           <dt className="text-sm text-zinc-500">{k.higgsfield}</dt>
-          <dd className="text-lg font-semibold">{usd(spend.higgsfieldUsd)}</dd>
+          <dd className="text-lg font-semibold" data-testid="cost-higgsfield">{usd(spend.higgsfieldUsd)}</dd>
         </div>
         <div>
           <dt className="text-sm text-zinc-500">{k.total}</dt>
@@ -130,9 +132,10 @@ export function CostSummary({ orderId, spend, rate }: { orderId: string; spend: 
       </p>
       {rate === null && <p className="text-xs text-zinc-500">{k.noRate}</p>}
       {spend.unknownCost && <p className="text-sm text-amber-700 dark:text-amber-400">{k.unknownCost}</p>}
-      {over && (
+      {spend.committedUsd > 0 && <p className="text-sm text-zinc-500" data-testid="cost-committed">{k.committed(usd(spend.committedUsd))}</p>}
+      {(over || needMore) && (
         <AdminForm action={raiseSpendLimit.bind(null, orderId)} submit={k.raise(usd(base))} confirmText={k.raiseConfirm} testId="raise-limit">
-          <p className="text-sm text-red-600">{k.overLimit}</p>
+          <p className="text-sm text-red-600">{over ? k.overLimit : k.needMore}</p>
         </AdminForm>
       )}
     </section>

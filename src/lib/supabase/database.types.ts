@@ -71,6 +71,94 @@ export type Database = {
           },
         ]
       }
+      generations: {
+        Row: {
+          attempts: number
+          batch_id: string
+          completed_at: string | null
+          cost_usd: number | null
+          created_at: string
+          created_by: string | null
+          error: string | null
+          estimate_usd: number
+          file_path: string | null
+          id: string
+          job_id: string | null
+          kind: string
+          model: string
+          order_id: string
+          params: NonNullable<Json>
+          prompt: string
+          scene_number: number
+          selected: boolean
+          source_id: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          batch_id: string
+          completed_at?: string | null
+          cost_usd?: number | null
+          created_at?: string
+          created_by?: string | null
+          error?: string | null
+          estimate_usd: number
+          file_path?: string | null
+          id?: string
+          job_id?: string | null
+          kind: string
+          model: string
+          order_id: string
+          params?: NonNullable<Json>
+          prompt: string
+          scene_number: number
+          selected?: boolean
+          source_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          batch_id?: string
+          completed_at?: string | null
+          cost_usd?: number | null
+          created_at?: string
+          created_by?: string | null
+          error?: string | null
+          estimate_usd?: number
+          file_path?: string | null
+          id?: string
+          job_id?: string | null
+          kind?: string
+          model?: string
+          order_id?: string
+          params?: NonNullable<Json>
+          prompt?: string
+          scene_number?: number
+          selected?: boolean
+          source_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "generations_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "generations_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "generations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       hero_photos: {
         Row: {
           created_at: string
@@ -163,6 +251,7 @@ export type Database = {
           style_template: string | null
           system_prompt: string | null
           thinking_cutoff_id: number | null
+          tools_version: string | null
           updated_at: string
         }
         ComputedFields: never
@@ -175,6 +264,7 @@ export type Database = {
           style_template?: string | null
           system_prompt?: string | null
           thinking_cutoff_id?: number | null
+          tools_version?: string | null
           updated_at?: string
         }
         Update: {
@@ -186,6 +276,7 @@ export type Database = {
           style_template?: string | null
           system_prompt?: string | null
           thinking_cutoff_id?: number | null
+          tools_version?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -505,6 +596,74 @@ export type Database = {
         Args: { p_order_id: string; p_seconds: number }
         Returns: boolean
       }
+      claim_generation_download: {
+        Args: { p_job_id: string }
+        Returns: {
+          attempts: number
+          batch_id: string
+          completed_at: string | null
+          cost_usd: number | null
+          created_at: string
+          created_by: string | null
+          error: string | null
+          estimate_usd: number
+          file_path: string | null
+          id: string
+          job_id: string | null
+          kind: string
+          model: string
+          order_id: string
+          params: NonNullable<Json>
+          prompt: string
+          scene_number: number
+          selected: boolean
+          source_id: string | null
+          status: string
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "generations"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      claim_generations_to_submit: {
+        Args: { p_max_in_flight: number }
+        Returns: {
+          attempts: number
+          batch_id: string
+          completed_at: string | null
+          cost_usd: number | null
+          created_at: string
+          created_by: string | null
+          error: string | null
+          estimate_usd: number
+          file_path: string | null
+          id: string
+          job_id: string | null
+          kind: string
+          model: string
+          order_id: string
+          params: NonNullable<Json>
+          prompt: string
+          scene_number: number
+          selected: boolean
+          source_id: string | null
+          status: string
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "generations"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      complete_generation: {
+        Args: { p_file_path: string; p_id: string }
+        Returns: boolean
+      }
       confirm_payment: {
         Args: {
           p_actor: string
@@ -585,6 +744,7 @@ export type Database = {
         Returns: boolean
       }
       release_chat_lock: { Args: { p_order_id: string }; Returns: undefined }
+      select_generation: { Args: { p_id: string }; Returns: undefined }
       transition_order: {
         Args: {
           p_actor: string
