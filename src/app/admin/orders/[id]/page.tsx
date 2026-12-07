@@ -75,10 +75,7 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
       {next && (
         <section className="flex flex-col gap-3 rounded-xl border border-zinc-300 p-5 dark:border-zinc-700">
           <AdminForm action={advanceOrder.bind(null, order.id, order.status)} submit={t.admin.order.advance(t.orders.status[next])} testId="advance-form">
-            <label className="flex flex-col gap-1">
-              <span className="text-sm font-medium">{t.admin.order.advanceComment}</span>
-              <input name="comment" maxLength={500} className={inputClass} />
-            </label>
+            <p className="text-sm text-zinc-500">{t.admin.order.advanceLead}</p>
           </AdminForm>
         </section>
       )}
@@ -140,7 +137,7 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
                   {t.orders.status[e.to_status]}
                 </>
               )}
-              <span className="text-zinc-500"> · {e.actor_id === order.user_id ? t.admin.order.byClient : t.admin.order.byAdmin}</span>
+              <span className="text-zinc-500"> · {e.byAdmin ? t.admin.order.byAdmin : t.admin.order.byClient}</span>
               {e.comment && <span> · {e.comment}</span>}
             </li>
           ))}

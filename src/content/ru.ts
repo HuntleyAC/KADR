@@ -103,7 +103,7 @@ export const ru = {
       payComment: "Например: перевод от Айгерим К., 14:05",
       paySubmit: "Оплата получена",
       advance: (status: string) => `Перевести в «${status}»`,
-      advanceComment: "Комментарий в журнал (необязательно)",
+      advanceLead: "Только меняет статус заказа. Писать Claude — в чате ниже.",
       cancelTitle: "Отменить заказ",
       cancelReason: "Причина (видна только в журнале)",
       cancelSubmit: "Отменить заказ",

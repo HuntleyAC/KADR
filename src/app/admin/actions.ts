@@ -57,12 +57,10 @@ const NEXT_STEP: Partial<Record<string, "scripting" | "in_production">> = {
   scripting: "in_production",
 };
 
-export async function advanceOrder(orderId: string, from: string, _prev: AdminFormState, fd: FormData): Promise<AdminFormState> {
+export async function advanceOrder(orderId: string, from: string): Promise<AdminFormState> {
   const user = await requireAdmin();
   const to = NEXT_STEP[from];
   if (!to) return { formError: "transition_not_allowed" };
-  const comment = String(fd.get("comment") ?? "").trim().slice(0, 500);
-
   const admin = createAdminClient();
   // Статус мог смениться в другой вкладке — переход разрешаем только из того, что видел админ.
   const { data: current } = await admin.from("orders").select("status").eq("id", orderId).maybeSingle();
@@ -72,7 +70,6 @@ export async function advanceOrder(orderId: string, from: string, _prev: AdminFo
     p_order_id: orderId,
     p_to: to,
     p_actor: user.id,
-    p_comment: comment || undefined,
   });
   if (error) return dbError(error.message);
   revalidatePath(`/admin/orders/${orderId}`);

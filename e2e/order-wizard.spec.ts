@@ -228,6 +228,12 @@ test("клиент создаёт заказ с фото, админ отмеч�
   await expect(status).toHaveText("Оплачен");
   await expect(adminMain().getByTestId("payments")).toContainText(/45\s000 ₸/);
   await expect(adminMain().getByTestId("events")).toContainText("e2e: перевод получен");
+  // В журнале автор — по аккаунту: оформил клиент, оплату отметил админ.
+  const eventRows = adminMain().getByTestId("events").locator("li");
+  await expect(eventRows.nth(0)).toContainText("· клиент");
+  await expect(eventRows.nth(1)).toContainText("· админ");
+  // В блоке смены статуса нет поля ввода — его не спутать с чатом.
+  await expect(adminMain().getByTestId("advance-form").getByRole("textbox")).toHaveCount(0);
 
   await adminMain().getByRole("button", { name: "Перевести в «Пишем сценарий»" }).click();
   await expect(status).toHaveText("Пишем сценарий");

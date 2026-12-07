@@ -1,6 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireAdmin } from "@/lib/auth/session";
+import { requireAdmin, userIsAdmin } from "@/lib/auth/session";
 import { getHeroesWithPhotos } from "@/lib/orders/queries";
 import { readSettings } from "./settings";
 import { getSpend } from "@/lib/claude/engine";
@@ -61,11 +61,18 @@ export async function getOrderForAdmin(orderId: string) {
     getSpend(admin, orderId),
     admin.from("settings").select("value").eq("key", "usd_kzt_rate").maybeSingle(),
   ]);
+
+  // Кто сделал запись в журнале: админ определяется по его аккаунту (ADMIN_EMAILS),
+  // а не по тому, чей это заказ, — у тестового заказа админ и клиент совпадают.
+  const actorIds = [...new Set((events.data ?? []).flatMap((e) => (e.actor_id ? [e.actor_id] : [])))];
+  const actors = await Promise.all(actorIds.map((id) => admin.auth.admin.getUserById(id)));
+  const adminActors = new Set(actorIds.filter((_, i) => userIsAdmin(actors[i].data.user)));
+
   return {
     order,
     heroes,
     styleName: style.data?.name ?? null,
-    events: events.data ?? [],
+    events: (events.data ?? []).map((e) => ({ ...e, byAdmin: e.actor_id !== null && adminActors.has(e.actor_id) })),
     payments: payments.data ?? [],
     // Email для входа: у черновика contact_email ещё не записан.
     clientEmail: order.contact_email ?? owner.data.user?.email ?? "",
