@@ -22,7 +22,8 @@
     "telegram:test": "node --env-file=.env.local scripts/telegram-test.mjs",
     "test:claude": "vitest run --silent=false tests/claude.live.test.ts",
     "higgsfield:prices": "node --env-file=.env.local scripts/higgsfield-prices.mjs",
-    "higgsfield:compare": "node --env-file=.env.local scripts/higgsfield-compare.mjs"
+    "higgsfield:compare": "node --env-file=.env.local scripts/higgsfield-compare.mjs",
+    "higgsfield:video": "node --env-file=.env.local scripts/higgsfield-video.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",

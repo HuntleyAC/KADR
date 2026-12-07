@@ -314,14 +314,14 @@ test("клиент создаёт заказ с фото, админ отмеч�
   // Блок рассуждений из прошлого ответа ушёл обратно с подписью.
   expect(JSON.stringify(lastRequest.messages)).toContain("mock-signature-1");
 
-  // Лимит: дорогой ответ ($40 > $25) → чат остановлен → «Продолжить сверх лимита».
+  // Лимит ролика 60 с — $18: дорогой ответ ($20) → чат остановлен → «Продолжить сверх лимита» (+$18).
   await send("[дорого]");
   await expect(adminMain().getByTestId("raise-limit")).toBeVisible();
   await send("Ещё одно сообщение", false);
   await expect(chat.getByRole("alert")).toContainText("Достигнут лимит расходов");
   adminPage.once("dialog", (d) => void d.accept());
   await adminMain().getByTestId("raise-limit").getByRole("button", { name: /Продолжить сверх лимита/ }).click();
-  await expect(adminMain().getByTestId("cost-limit")).toHaveText("$50.00");
+  await expect(adminMain().getByTestId("cost-limit")).toHaveText("$36.00");
   await expect(adminMain().getByTestId("events")).toContainText("Продолжить сверх лимита");
   await send("Продолжим");
   await expect(chat.getByTestId("chat-user").filter({ hasText: "Продолжим" })).toBeVisible();

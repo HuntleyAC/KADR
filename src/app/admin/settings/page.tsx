@@ -104,7 +104,9 @@ export default async function AdminSettingsPage() {
             usd_kzt_rate: s.usdRate,
             default_keyframe_variants: s.keyframeVariants,
             default_video_takes: s.videoTakes,
-            order_spend_limit_usd: s.spendLimit,
+            order_spend_limit_usd_30: s.spendLimit(30),
+            order_spend_limit_usd_60: s.spendLimit(60),
+            order_spend_limit_usd_120: s.spendLimit(120),
             turnaround_text: s.turnaround,
             photo_retention_days: s.retention,
           }}
@@ -114,9 +116,18 @@ export default async function AdminSettingsPage() {
             <Field label={s.usdRate}>
               <input name="usd_kzt_rate" type="number" min={0} step="0.01" defaultValue={settings.usd_kzt_rate ?? ""} className={inputClass} />
             </Field>
-            <Field label={s.spendLimit}>
-              <input name="order_spend_limit_usd" type="number" min={0} step="0.01" defaultValue={settings.order_spend_limit_usd} className={inputClass} />
-            </Field>
+            {([30, 60, 120] as const).map((sec) => (
+              <Field key={sec} label={s.spendLimit(sec)}>
+                <input
+                  name={`order_spend_limit_usd_${sec}`}
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  defaultValue={settings[`order_spend_limit_usd_${sec}`]}
+                  className={inputClass}
+                />
+              </Field>
+            ))}
             <Field label={s.keyframeVariants}>
               <input name="default_keyframe_variants" type="number" min={1} max={10} defaultValue={settings.default_keyframe_variants} className={inputClass} />
             </Field>

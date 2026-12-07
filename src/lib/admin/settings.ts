@@ -11,11 +11,19 @@ export const kaspiSchema = z.object({
 const optionalNumber = (schema: z.ZodNumber) =>
   z.preprocess((v) => (v === "" || v === null || v === undefined ? null : v), z.coerce.number().pipe(schema).nullable());
 
+const limitUsd = () => z.coerce.number({ error: "invalid" }).positive({ error: "invalid" }).max(10000, { error: "invalid" });
+
+// Лимит расходов на заказ ($) — свой для каждой длины ролика; ключ в settings: order_spend_limit_usd_<секунды>.
+export const DEFAULT_SPEND_LIMIT_USD: Record<number, number> = { 30: 10, 60: 18, 120: 35 };
+export const spendLimitKey = (durationSec: number) => `order_spend_limit_usd_${durationSec}`;
+
 export const paramsSchema = z.object({
   usd_kzt_rate: optionalNumber(z.number({ error: "invalid" }).positive({ error: "invalid" }).max(100000)),
   default_keyframe_variants: z.coerce.number({ error: "invalid" }).int({ error: "invalid" }).min(1, { error: "invalid" }).max(10, { error: "invalid" }),
   default_video_takes: z.coerce.number({ error: "invalid" }).int({ error: "invalid" }).min(1, { error: "invalid" }).max(10, { error: "invalid" }),
-  order_spend_limit_usd: z.coerce.number({ error: "invalid" }).positive({ error: "invalid" }).max(10000, { error: "invalid" }),
+  order_spend_limit_usd_30: limitUsd(),
+  order_spend_limit_usd_60: limitUsd(),
+  order_spend_limit_usd_120: limitUsd(),
   turnaround_text: z.string().trim().min(1, { error: "required" }).max(100),
   photo_retention_days: z.coerce.number({ error: "invalid" }).int({ error: "invalid" }).min(1, { error: "invalid" }).max(365, { error: "invalid" }),
 });
@@ -52,9 +60,11 @@ export function readSettings(rows: { key: string; value: unknown }[]): AdminSett
   return {
     kaspi: kaspi.success ? kaspi.data : { recipient: "", phone: "", note: "" },
     usd_kzt_rate: typeof m.get("usd_kzt_rate") === "number" ? (m.get("usd_kzt_rate") as number) : null,
-    default_keyframe_variants: num("default_keyframe_variants", 2),
+    default_keyframe_variants: num("default_keyframe_variants", 4),
     default_video_takes: num("default_video_takes", 2),
-    order_spend_limit_usd: num("order_spend_limit_usd", 25),
+    order_spend_limit_usd_30: num(spendLimitKey(30), DEFAULT_SPEND_LIMIT_USD[30]),
+    order_spend_limit_usd_60: num(spendLimitKey(60), DEFAULT_SPEND_LIMIT_USD[60]),
+    order_spend_limit_usd_120: num(spendLimitKey(120), DEFAULT_SPEND_LIMIT_USD[120]),
     turnaround_text: str("turnaround_text", ""),
     photo_retention_days: num("photo_retention_days", 30),
     claude_system_prompt: str("claude_system_prompt", ""),

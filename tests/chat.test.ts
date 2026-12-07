@@ -103,15 +103,19 @@ describe("блокировка и лимит", () => {
 
   it("лимит исчерпан — Claude не вызывается; «продолжить сверх лимита» добавляет лимит и пишет журнал", async () => {
     const { orderId } = await makePaidOrder(C, { photos: 1 });
-    await admin.from("ai_messages").insert({ order_id: orderId, role: "assistant", content: "[]", cost_usd: 30, model: MODEL });
+    // Ролик 60 с — лимит $18 (Справочники: свой лимит для каждой длины).
+    await admin.from("ai_messages").insert({ order_id: orderId, role: "assistant", content: "[]", cost_usd: 20, model: MODEL });
     const claude = fakeClaude([]);
     const events = await turn(orderId, claude, "Привет");
-    expect(events).toEqual([{ type: "limit", spentUsd: 30, limitUsd: 25 }]);
+    expect(events).toEqual([{ type: "limit", spentUsd: 20, limitUsd: 18 }]);
     expect(claude.requests).toHaveLength(0);
 
     const raised = await admin.rpc("raise_spend_limit", { p_order_id: orderId, p_extra_usd: 25, p_actor: C.id, p_comment: "сверх лимита" });
     expect(raised.data).toBe(25);
-    expect((await getSpend(admin, orderId)).limitUsd).toBe(50);
+    expect((await getSpend(admin, orderId)).limitUsd).toBe(43);
+    // У ролика 30 с лимит свой — $10.
+    await admin.from("orders").update({ duration_sec: 30 }).eq("id", orderId);
+    expect((await getSpend(admin, orderId)).limitUsd).toBe(35);
     const { data: ev } = await admin.from("order_events").select("from_status, to_status, comment").eq("order_id", orderId).order("created_at");
     expect(ev?.at(-1)).toEqual({ from_status: "paid", to_status: "paid", comment: "сверх лимита" });
     // Лок после отказа по лимиту освобождён.

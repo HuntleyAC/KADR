@@ -137,7 +137,7 @@ export const ru = {
       usdRate: "Курс $ → ₸ (для сводки затрат)",
       keyframeVariants: "Вариантов кадра на сцену",
       videoTakes: "Дублей видео на сцену",
-      spendLimit: "Лимит расходов на заказ, $",
+      spendLimit: (sec: number) => `Лимит расходов, ролик ${sec} с, $`,
       turnaround: "Срок изготовления (видит клиент)",
       retention: "Удалять фото героев через, дней после доставки",
       systemPrompt: "Системный промпт Claude",

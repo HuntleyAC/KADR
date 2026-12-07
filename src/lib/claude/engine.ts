@@ -9,6 +9,7 @@ import sharp from "sharp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/supabase/database.types";
 import { costUsd, parsePrices, type Prices } from "./pricing";
+import { DEFAULT_SPEND_LIMIT_USD, spendLimitKey } from "@/lib/admin/settings";
 import { planSceneUpdate, type SceneRow } from "./scenes-tool";
 import { buildRequest, sceneCount, scenesSnapshot, type ContextPhoto, type OrderContext, type StoredMessage } from "./request";
 
@@ -44,13 +45,16 @@ export type Spend = {
 };
 
 export async function getSpend(admin: Admin, orderId: string): Promise<Spend> {
+  const { data: order } = await admin.from("orders").select("duration_sec").eq("id", orderId).maybeSingle();
+  const duration = order?.duration_sec ?? 0;
   const [msgs, state, limit] = await Promise.all([
     admin
       .from("ai_messages")
       .select("cost_usd, role, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens")
       .eq("order_id", orderId),
     admin.from("order_ai_state").select("spend_limit_extra_usd").eq("order_id", orderId).maybeSingle(),
-    admin.from("settings").select("value").eq("key", "order_spend_limit_usd").maybeSingle(),
+    // Лимит — свой для длины ролика (Справочники).
+    admin.from("settings").select("value").eq("key", spendLimitKey(duration)).maybeSingle(),
   ]);
   if (msgs.error) throw msgs.error;
   let claudeUsd = 0;
@@ -65,7 +69,7 @@ export async function getSpend(admin: Admin, orderId: string): Promise<Spend> {
     tokens.cacheRead += m.cache_read_tokens;
     tokens.cacheWrite += m.cache_write_tokens;
   }
-  const base = typeof limit.data?.value === "number" ? limit.data.value : 25;
+  const base = typeof limit.data?.value === "number" ? limit.data.value : (DEFAULT_SPEND_LIMIT_USD[duration] ?? DEFAULT_SPEND_LIMIT_USD[60]);
   const extraUsd = Number(state.data?.spend_limit_extra_usd ?? 0);
   // Higgsfield появится в фазе 5.
   const higgsfieldUsd = 0;
