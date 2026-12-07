@@ -56,7 +56,7 @@ try {
   await check("админ: сайт узнаёт сессию", "/", cookie, (r, h) => h.includes(email) && h.includes("Выйти"));
   await check("админ: в шапке есть «Админка» (ADMIN_EMAILS на хостинге верный)", "/", cookie, (r, h) => h.includes('href="/admin"'));
   await check("админ: /admin открывается", "/admin", cookie, (r, h) => h.includes("Вы вошли как"));
-  await check("админ: справочники открываются", "/admin/settings", cookie, (r, h) => r.status === 200 && h.includes("Реквизиты Kaspi"));
+  await check("админ: справочники открываются", "/admin/settings", cookie, (r, h) => r.status === 200 && h.includes("Реквизиты Kaspi") && !h.includes("from the server but"));
   await check("админ: лист ожидания выгружается в CSV", "/admin/waitlist/csv", cookie, (r, h) =>
     r.status === 200 && (r.headers.get("content-type") || "").includes("text/csv") && h.replace(/^\uFEFF/, "").startsWith("email,created_at"));
   await check("клиент: /admin — настоящий 404", "/admin", clientCookie, (r, h) => r.status === 404 && !h.includes("Вы вошли как"));
