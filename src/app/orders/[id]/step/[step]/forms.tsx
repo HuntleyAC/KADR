@@ -7,7 +7,7 @@ import { ChoiceCards, FieldError, FormError, SubmitButton } from "@/components/f
 import { inputClass } from "@/components/input-class";
 import { StepNav } from "@/components/wizard-shell";
 import { saveStep, type FormState } from "@/app/orders/actions";
-import { OCCASIONS, MESSENGERS, STORY_FIELDS, VOICEOVERS, type Story } from "@/lib/orders/schema";
+import { OCCASIONS, STORY_FIELDS, VOICEOVERS, type Story } from "@/lib/orders/schema";
 import { formatKzt, scenesFor } from "@/lib/orders/format";
 
 function useStep(orderId: string, step: number) {
@@ -122,25 +122,67 @@ export function VoiceForm({ orderId, voiceover, overlay }: { orderId: string; vo
   );
 }
 
-export function ContactsForm({ orderId, email, messenger, handle }: { orderId: string; email: string; messenger: string | null; handle: string | null }) {
+export function ContactsForm({
+  orderId,
+  loginEmail,
+  values,
+}: {
+  orderId: string;
+  // Email входа (админ, клиент по ссылке из письма) — показываем, не спрашиваем.
+  loginEmail: string | null;
+  values: { name: string | null; phone: string | null; telegram: string | null; email: string | null };
+}) {
   const [state, action] = useStep(orderId, 7);
+  const c = t.wizard.contacts;
+  const typed = state.values ?? {};
   return (
     <form action={action} className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <span className="font-medium">{t.wizard.contacts.emailLabel}</span>
-        <span className="text-lg">{email}</span>
-        <span className="text-sm text-zinc-500">{t.wizard.contacts.emailNote}</span>
-      </div>
-      <fieldset className="flex flex-col gap-3">
-        <legend className="mb-3 font-medium">{t.wizard.contacts.messengerLabel}</legend>
-        <ChoiceCards name="contact_messenger" defaultValue={messenger} options={MESSENGERS.map((m) => ({ value: m, label: t.orders.messenger[m] }))} />
-        <FieldError code={state.errors?.contact_messenger} />
-      </fieldset>
       <label className="flex flex-col gap-2">
-        <span className="font-medium">{t.wizard.contacts.handleLabel}</span>
-        <input name="contact_handle" defaultValue={handle ?? ""} placeholder={t.wizard.contacts.handlePlaceholder} maxLength={64} className={inputClass} />
-        <FieldError code={state.errors?.contact_handle} />
+        <span className="font-medium">{c.nameLabel}</span>
+        <input name="contact_name" defaultValue={typed.contact_name ?? values.name ?? ""} autoComplete="name" maxLength={80} className={inputClass} />
+        <FieldError code={state.errors?.contact_name} />
       </label>
+      <label className="flex flex-col gap-2">
+        <span className="font-medium">{c.phoneLabel}</span>
+        <input
+          name="contact_phone"
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          defaultValue={typed.contact_phone ?? values.phone ?? ""}
+          placeholder={c.phonePlaceholder}
+          maxLength={32}
+          className={inputClass}
+        />
+        <FieldError code={state.errors?.contact_phone} />
+      </label>
+      <label className="flex flex-col gap-2">
+        <span className="font-medium">{c.telegramLabel}</span>
+        <input
+          name="contact_telegram"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          defaultValue={typed.contact_telegram ?? values.telegram ?? ""}
+          placeholder={c.telegramPlaceholder}
+          maxLength={64}
+          className={inputClass}
+        />
+        <FieldError code={state.errors?.contact_telegram} />
+      </label>
+      {loginEmail ? (
+        <div className="flex flex-col gap-1">
+          <span className="font-medium">{c.emailLogin}</span>
+          <span className="text-lg">{loginEmail}</span>
+        </div>
+      ) : (
+        <label className="flex flex-col gap-2">
+          <span className="font-medium">{c.emailLabel}</span>
+          <input name="contact_email" type="email" autoComplete="email" defaultValue={typed.contact_email ?? values.email ?? ""} maxLength={254} className={inputClass} />
+          <span className="text-sm text-zinc-500">{c.emailNote}</span>
+          <FieldError code={state.errors?.contact_email} />
+        </label>
+      )}
       <FormError code={state.formError} />
       <Next orderId={orderId} step={7} />
     </form>

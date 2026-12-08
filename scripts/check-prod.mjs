@@ -54,6 +54,10 @@ try {
   await check("гость: главная открывается", "/", "", (r, h) => r.status === 200 && h.includes("KADR"));
   await check("гость: на главной кнопка «Оформить заказ» в мастер, листа ожидания нет", "/", "", (r, h) =>
     /<a[^>]*data-testid="hero-order"[^>]*>Оформить заказ<\/a>/.exec(h)?.[0].includes('href="/orders/new"') === true && !h.includes('data-testid="waitlist"'));
+  await check("гость: /orders/new без входа — проверка Turnstile и старт мастера (ключи Turnstile заданы)", "/orders/new", "", (r, h) =>
+    r.status === 200 && h.includes('data-testid="start-order"') && !h.includes("Проверка от роботов не настроена"));
+  await check("гость: личная ссылка с неверным токеном — 404", `/o/${"0".repeat(64)}`, "", (r) => r.status === 404);
+  await check("cron очистки без секрета — 401", "/api/cron/purge", "", (r) => r.status === 401);
   await check("гость: из админки — на вход", "/admin", "", (r) => r.status === 307 && (r.headers.get("location") || "").includes("/login"));
   await check("админ: сайт узнаёт сессию", "/", cookie, (r, h) => h.includes(email) && h.includes("Выйти"));
   await check("админ: в шапке есть «Админка» (ADMIN_EMAILS на хостинге верный)", "/", cookie, (r, h) => h.includes('href="/admin"'));

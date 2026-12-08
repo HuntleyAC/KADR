@@ -17,7 +17,13 @@ export async function SiteHeader() {
       </Link>
       <nav className="flex items-center gap-4 text-sm">
         {admin && <Link href="/admin" className="hover:text-accent">{t.header.admin}</Link>}
-        {user ? (
+        {user?.is_anonymous ? (
+          // Заказ без входа: свои заказы видны, «Войти» — по желанию (вход по email).
+          <>
+            <Link href="/orders" className="hover:text-accent">{t.header.myOrders}</Link>
+            <Link href="/login" className="btn btn-secondary px-4 py-1.5 text-sm">{t.header.login}</Link>
+          </>
+        ) : user ? (
           <>
             <Link href="/orders" className="hover:text-accent">{t.header.myOrders}</Link>
             <span className="hidden text-zinc-500 sm:inline">{user.email}</span>

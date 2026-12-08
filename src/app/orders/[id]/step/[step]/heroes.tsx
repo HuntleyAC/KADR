@@ -6,20 +6,18 @@ import { t } from "@/content";
 import { FieldError, FormError, SubmitButton } from "@/components/form";
 import { inputClass } from "@/components/input-class";
 import { StepNav } from "@/components/wizard-shell";
-import { addHero, deleteHero, deletePhoto, saveStep, updateHero, type FormState } from "@/app/orders/actions";
+import { addHero, deleteHero, deletePhoto, preparePhotoUpload, saveStep, updateHero, type FormState } from "@/app/orders/actions";
 import { HERO_ROLES, PHOTO_MAX_BYTES, PHOTO_TYPES, PHOTOS_MAX } from "@/lib/orders/schema";
 import type { HeroWithPhotos } from "@/lib/orders/queries";
 import { createClient } from "@/lib/supabase/client";
 
-const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
-
-export function HeroesStep({ orderId, userId, heroes }: { orderId: string; userId: string; heroes: HeroWithPhotos[] }) {
+export function HeroesStep({ orderId, heroes }: { orderId: string; heroes: HeroWithPhotos[] }) {
   const [state, next] = useActionState<FormState, FormData>(saveStep.bind(null, orderId, 3), {});
   return (
     <div className="flex flex-col gap-6">
       <p className="rounded-lg bg-zinc-100 px-4 py-3 text-sm text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">{t.wizard.heroes.tips}</p>
       {heroes.map((h) => (
-        <HeroCard key={h.id} orderId={orderId} userId={userId} hero={h} />
+        <HeroCard key={h.id} orderId={orderId} hero={h} />
       ))}
       <HeroFields orderId={orderId} />
       <form action={next} className="flex flex-col gap-4">
@@ -87,7 +85,7 @@ function HeroFields({ orderId, hero, onDone }: { orderId: string; hero?: HeroWit
   );
 }
 
-function HeroCard({ orderId, userId, hero }: { orderId: string; userId: string; hero: HeroWithPhotos }) {
+function HeroCard({ orderId, hero }: { orderId: string; hero: HeroWithPhotos }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -112,9 +110,19 @@ function HeroCard({ orderId, userId, hero }: { orderId: string; userId: string; 
         problems.push(t.wizard.heroes.photoTooBig(file.name));
         continue;
       }
-      // Путь {user}/{order}/… — только так RLS разрешит загрузку.
-      const path = `${userId}/${orderId}/${hero.id}-${crypto.randomUUID()}.${EXT[file.type]}`;
-      const up = await supabase.storage.from("hero-photos").upload(path, file, { contentType: file.type });
+      // Одноразовую ссылку на загрузку выдаёт сервер (лимиты с IP, проверка заказа).
+      const ticket = await preparePhotoUpload(orderId, hero.id, { type: file.type, size: file.size });
+      if ("error" in ticket) {
+        if (ticket.error === "rate") problems.push(t.wizard.heroes.photoRate);
+        else if (ticket.error === "limit") problems.push(t.wizard.heroes.photoLimit);
+        else if (ticket.error === "size") problems.push(t.wizard.heroes.photoTooBig(file.name));
+        else if (ticket.error === "type") problems.push(t.wizard.heroes.photoWrongType(file.name));
+        else problems.push(t.wizard.heroes.photoFailed(file.name));
+        if (ticket.error === "rate" || ticket.error === "limit" || ticket.error === "locked") break;
+        continue;
+      }
+      const { path, token } = ticket;
+      const up = await supabase.storage.from("hero-photos").uploadToSignedUrl(path, token, file, { contentType: file.type });
       if (up.error) {
         problems.push(t.wizard.heroes.photoFailed(file.name));
         continue;

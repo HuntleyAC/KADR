@@ -1,70 +1,43 @@
 /**
  * Режим «до запуска» (сервер с ORDERS_OPEN=false — см. playwright.config.ts):
  * на главной листа ожидания нет, кнопка «Оформить заказ» ведёт в /orders/new,
- * где клиент (не админ) видит «Скоро откроем заказы» и записывается в лист ожидания.
+ * где гость (без входа и без анонимной сессии) видит «Скоро откроем заказы»
+ * и записывается в лист ожидания.
  * Запуск: npm run test:e2e
  */
-import { expect, test, type BrowserContext } from "@playwright/test";
-import { createServerClient } from "@supabase/ssr";
+import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { admin, testUsers } from "../tests/helpers";
+import { admin } from "../tests/helpers";
 
 const PREFIX = "e2e-test-waitlist-";
-const users = testUsers("e2e-closed");
 const browserErrors: string[] = [];
 
 async function cleanup() {
   await admin.from("waitlist").delete().like("email", `${PREFIX}%`);
 }
 
-// Вход без письма — как в order-wizard.spec.ts.
-async function signIn(context: BrowserContext) {
-  const user = await users.make("client");
-  const jar = new Map<string, string>();
-  const ssr = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
-    cookies: {
-      getAll: () => [...jar].map(([name, value]) => ({ name, value })),
-      setAll: (list) => list.forEach(({ name, value }) => (value ? jar.set(name, value) : jar.delete(name))),
-    },
-  });
-  const link = await admin.auth.admin.generateLink({ type: "magiclink", email: user.email });
-  if (link.error) throw link.error;
-  const verified = await ssr.auth.verifyOtp({ token_hash: link.data.properties.hashed_token, type: "magiclink" });
-  if (verified.error) throw verified.error;
-  await context.addCookies([...jar].map(([name, value]) => ({ name, value, domain: "localhost", path: "/", sameSite: "Lax" as const })));
-  return user;
-}
+test.beforeAll(cleanup);
+test.afterAll(cleanup);
 
-test.beforeAll(async () => {
-  await cleanup();
-  await users.cleanupStale();
-});
-test.afterAll(async () => {
-  await cleanup();
-  await users.cleanup();
-});
-
-test("главная без листа ожидания; клиент записывается в него из /orders/new", async ({ page, context }) => {
+test("главная без листа ожидания; гость записывается в него из /orders/new", async ({ page }) => {
   const main = () => page.getByRole("main");
   page.on("console", (m) => {
     if (m.type() === "error") browserErrors.push(m.text());
   });
   page.on("pageerror", (e) => browserErrors.push(e.message));
 
-  // Гость: на главной кнопка «Оформить заказ», формы листа ожидания нет; кнопка ведёт ко входу.
+  // Гость: на главной кнопка «Оформить заказ», формы листа ожидания нет.
   await page.goto("/");
   await expect(main().getByTestId("waitlist")).toHaveCount(0);
   await main().getByTestId("hero-order").click();
-  await expect(page).toHaveURL(/\/login/);
 
-  // Клиент: заказы закрыты — в /orders/new лист ожидания вместо мастера.
-  await signIn(context);
-  await page.goto("/");
-  await main().getByTestId("hero-order").click();
+  // Заказы закрыты — в /orders/new лист ожидания вместо мастера, без входа.
   await expect(page).toHaveURL(/\/orders\/new$/);
   const waitlist = main().getByTestId("waitlist");
   await expect(waitlist.getByRole("heading", { name: "Скоро откроем заказы" })).toBeVisible();
-  await expect(main().getByRole("button", { name: "Начать" })).toHaveCount(0);
+  await expect(main().getByTestId("start-order")).toHaveCount(0);
+  // Анонимная сессия не создавалась.
+  expect((await page.context().cookies()).filter((c) => c.name.startsWith("sb-"))).toEqual([]);
 
   // Ошибка в адресе: браузер не отправит type=email, поэтому проверяем серверную
   // проверку через адрес, который браузер пропускает, а zod — нет.

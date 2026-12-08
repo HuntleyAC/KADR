@@ -51,7 +51,16 @@ export function testUsers(prefix: string) {
     );
   }
 
-  return { make, cleanupStale, cleanup: () => cleanupUsers(ids) };
+  // Анонимный клиент (заказ без входа). Нужен включённый Anonymous sign-ins в Supabase.
+  async function makeAnon(): Promise<TestUser> {
+    const db = createClient<Database>(url, publishableKey, noSession);
+    const { data, error } = await db.auth.signInAnonymously();
+    if (error || !data.user) throw error ?? new Error("signInAnonymously: нет пользователя");
+    ids.push(data.user.id);
+    return { id: data.user.id, email: "", db };
+  }
+
+  return { make, makeAnon, cleanupStale, cleanup: () => cleanupUsers(ids) };
 }
 
 // Уборка секретным ключом: файлы → оплаты → заказы (герои, фото, журнал —
@@ -100,8 +109,8 @@ export async function makeOrder(user: TestUser, opts: { photos?: number; skip?: 
       story: skip.has("story") ? {} : { free: "Мы познакомились в Алматы на катке, и с тех пор каждую зиму возвращаемся туда вдвоём." },
       style_id: skip.has("style") ? null : style!.id,
       duration_sec: skip.has("duration") ? null : 60,
-      contact_messenger: skip.has("contacts") ? null : "telegram",
-      contact_handle: skip.has("contacts") ? null : "@kadr_test",
+      contact_name: skip.has("contacts") ? null : "Асель",
+      contact_telegram: skip.has("contacts") ? null : "@kadr_test",
       consent_data_at: skip.has("consent") ? null : new Date().toISOString(),
     })
     .select("id, number")

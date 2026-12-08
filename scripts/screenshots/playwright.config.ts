@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { turnstileTestEnv } from "../../e2e/turnstile-test-keys";
 import { existsSync } from "node:fs";
 import path from "node:path";
 
@@ -21,7 +22,7 @@ export default defineConfig({
     { port: PORT + 1, open: "false", dist: ".next-shots-closed" },
   ].map((s) => ({
     command: `npx next dev -p ${s.port} > ${s.dist}.log 2>&1`,
-    env: { ORDERS_OPEN: s.open, NEXT_DIST_DIR: s.dist, TELEGRAM_BOT_TOKEN: "", HIGGSFIELD_API_KEY: "", ANTHROPIC_API_KEY: "" },
+    env: { ...turnstileTestEnv, ORDERS_OPEN: s.open, NEXT_DIST_DIR: s.dist, TELEGRAM_BOT_TOKEN: "", HIGGSFIELD_API_KEY: "", ANTHROPIC_API_KEY: "" },
     cwd: ROOT,
     url: `http://localhost:${s.port}/login`,
     timeout: 180_000,

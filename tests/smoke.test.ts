@@ -17,6 +17,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { spawn, type ChildProcess } from "node:child_process";
+import { turnstileTestEnv } from "../e2e/turnstile-test-keys";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseAdminEmails } from "@/lib/auth/admin-emails";
@@ -155,11 +156,11 @@ beforeAll(async () => {
 
   server = spawn("npx", ["next", "dev", "-p", String(PORT)], {
     // ADMIN_EMAILS не подменяем: проверяем настоящую настройку из .env.local.
-    // ORDERS_OPEN=false — проверяем режим «до запуска», как на продакшене сейчас.
+    // ORDERS_OPEN=false — проверяем режим «до запуска» (лист ожидания).
     // Открытый режим проходит e2e (playwright.config.ts).
     // Telegram выключен: тесты не шлют уведомления владельцу.
     // Higgsfield — на несуществующий адрес: smoke ничего не генерирует и денег не тратит.
-    env: { ...process.env, NEXT_DIST_DIR: ".next-smoke", ORDERS_OPEN: "false", TELEGRAM_BOT_TOKEN: "", HIGGSFIELD_BASE_URL: "http://127.0.0.1:9", HIGGSFIELD_API_KEY: "" },
+    env: { ...process.env, ...turnstileTestEnv, NEXT_DIST_DIR: ".next-smoke", ORDERS_OPEN: "false", TELEGRAM_BOT_TOKEN: "", HIGGSFIELD_BASE_URL: "http://127.0.0.1:9", HIGGSFIELD_API_KEY: "" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   server.stdout?.on("data", (d) => (serverLog += d));
@@ -206,12 +207,37 @@ describe("гость", () => {
     expect(r.html).toContain("Политика конфиденциальности");
   });
 
-  it("из мастера и списка заказов уходит на вход", async () => {
-    for (const path of ["/orders/new", "/orders"]) {
-      const r = await get(path);
-      expect(r.status, path).toBe(307);
-      expect(r.location, path).toContain(`/login?next=${encodeURIComponent(path)}`);
-    }
+  it("из списка заказов уходит на вход", async () => {
+    const r = await get("/orders");
+    expect(r.status).toBe(307);
+    expect(r.location).toContain(`/login?next=${encodeURIComponent("/orders")}`);
+  });
+
+  it("/orders/new открывается без входа (заказы закрыты — лист ожидания)", async () => {
+    const r = await get("/orders/new");
+    expect(r.status).toBe(200);
+    expect(r.html).toContain("Скоро откроем заказы");
+    expect(r.html).not.toContain('data-testid="start-order"');
+  });
+
+  it("личная ссылка: оформленный заказ — номер и статус без личных данных; черновик и чужой токен — 404", async () => {
+    const { data } = await admin.from("orders").select("id, access_token").in("id", [paidOrder.id, testOrder.id]);
+    const token = (id: string) => data!.find((o) => o.id === id)!.access_token;
+    const paid = await get(`/o/${token(paidOrder.id)}`);
+    expect(paid.status).toBe(200);
+    expect(paid.html).toContain(`Заказ KADR-${paidOrder.number}`);
+    expect(paid.html).toContain("Оплачен");
+    expect(paid.html).toContain("noindex");
+    const draft = await get(`/o/${token(testOrder.id)}`);
+    expect(draft.status).toBe(404);
+    expect(draft.html).not.toContain("Смоук-Герой");
+    expect((await get(`/o/${"0".repeat(64)}`)).status).toBe(404);
+    expect((await get("/o/short")).status).toBe(404);
+  });
+
+  it("cron очистки без секрета — 401", async () => {
+    expect((await fetch(`${BASE}/api/cron/purge`)).status).toBe(401);
+    expect((await fetch(`${BASE}/api/cron/purge`, { headers: { authorization: "Bearer wrong" } })).status).toBe(401);
   });
 
   it("из админки уходит на вход", async () => {

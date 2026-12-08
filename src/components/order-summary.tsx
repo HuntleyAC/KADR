@@ -2,6 +2,7 @@ import Link from "next/link";
 import { t } from "@/content";
 import { STORY_FIELDS, type Story } from "@/lib/orders/schema";
 import type { HeroWithPhotos } from "@/lib/orders/queries";
+import { contactLine } from "@/lib/orders/contacts";
 import type { Database } from "@/lib/supabase/database.types";
 
 type Order = Database["public"]["Tables"]["orders"]["Row"];
@@ -80,9 +81,8 @@ export function OrderSummary({
             {t.orders.voiceover[order.voiceover]} · {order.text_overlay ? t.wizard.review.overlayYes : t.wizard.review.overlayNo} {edit(6)}
           </dd>
           <dt className="text-zinc-500">{t.order.contacts}</dt>
-          <dd>
-            {email}
-            {order.contact_messenger ? ` · ${t.orders.messenger[order.contact_messenger]}: ${order.contact_handle}` : ""} {edit(7)}
+          <dd data-testid="summary-contacts">
+            {[contactLine(order), email].filter(Boolean).join(" · ") || "—"} {edit(7)}
           </dd>
         </dl>
         <p className="text-sm text-zinc-500">

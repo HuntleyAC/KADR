@@ -10,7 +10,7 @@
     "prepare": "git config core.hooksPath .githooks || true",
     "check:secrets": "scripts/check-secrets.sh --all",
     "test": "vitest run src",
-    "test:rls": "vitest run --no-file-parallelism tests/rls.test.ts tests/orders.test.ts tests/chat.test.ts tests/generations.test.ts",
+    "test:rls": "vitest run --no-file-parallelism tests/rls.test.ts tests/orders.test.ts tests/chat.test.ts tests/generations.test.ts tests/anonymous.test.ts",
     "db:types": "supabase gen types typescript --remote --schema public > src/lib/supabase/database.types.ts",
     "db:push": "supabase db push --remote",
     "test:smoke": "vitest run tests/smoke.test.ts",

@@ -8,7 +8,6 @@ type Enums = Database["public"]["Enums"];
 export const OCCASIONS = ["birthday", "anniversary", "wedding", "family", "other"] as const satisfies readonly Enums["occasion"][];
 export const HERO_ROLES = ["me", "partner", "child", "parent", "grandparent", "sibling", "friend", "pet", "other"] as const satisfies readonly Enums["hero_role"][];
 export const VOICEOVERS = ["none", "ru", "kk"] as const satisfies readonly Enums["voiceover"][];
-export const MESSENGERS = ["telegram", "whatsapp"] as const satisfies readonly Enums["messenger"][];
 export const DURATIONS = [30, 60, 120] as const;
 export const SCENE_SECONDS = 10;
 
@@ -61,10 +60,47 @@ export const voiceSchema = z.object({
   text_overlay: z.enum(["yes", "no"], { error: "choose" }).transform((v) => v === "yes"),
 });
 
-export const contactsSchema = z.object({
-  contact_messenger: z.enum(MESSENGERS, { error: "choose" }),
-  contact_handle: z.string().trim().min(3, { error: "required" }).max(64),
-});
+// Контакты. Те же правила формата — в базе (check-ограничения orders).
+export const PHONE_RE = /^\+7\d{10}$/;
+export const TELEGRAM_RE = /^@[A-Za-z][A-Za-z0-9_]{4,31}$/;
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+// «8 701 123-45-67», «+7 (701) 1234567», «77011234567» → «+77011234567».
+export function normalizePhone(raw: string): string {
+  const s = raw.replace(/[\s()\-]/g, "");
+  if (/^8\d{10}$/.test(s)) return `+7${s.slice(1)}`;
+  if (/^7\d{10}$/.test(s)) return `+${s}`;
+  return s;
+}
+
+// «username», «t.me/username», «@username» → «@username».
+export function normalizeTelegram(raw: string): string {
+  const s = raw.trim().replace(/^(https?:\/\/)?t\.me\//i, "");
+  return s && !s.startsWith("@") ? `@${s}` : s;
+}
+
+const optional = (max: number) => z.string().trim().max(max).optional().default("");
+
+export const contactsSchema = z
+  .object({
+    contact_name: z.string().trim().min(1, { error: "required" }).max(80),
+    contact_phone: optional(32)
+      .transform(normalizePhone)
+      .refine((v) => v === "" || PHONE_RE.test(v), { error: "phone" }),
+    contact_telegram: optional(64)
+      .transform(normalizeTelegram)
+      .refine((v) => v === "" || TELEGRAM_RE.test(v), { error: "telegram" }),
+    contact_email: optional(254)
+      .transform((v) => v.toLowerCase())
+      .refine((v) => v === "" || EMAIL_RE.test(v), { error: "email" }),
+  })
+  .refine((v) => v.contact_phone !== "" || v.contact_telegram !== "", { path: ["contact_phone"], error: "phoneOrTelegram" })
+  .transform((v) => ({
+    contact_name: v.contact_name,
+    contact_phone: v.contact_phone || null,
+    contact_telegram: v.contact_telegram || null,
+    contact_email: v.contact_email || null,
+  }));
 
 export const consentSchema = z.object({
   consent_data: z.literal("on", { error: "required" }),

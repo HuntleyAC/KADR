@@ -1,12 +1,14 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { headers } from "next/headers";
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireUser, userCanOrder } from "@/lib/auth/session";
+import { getCurrentUser, requireUser, userCanOrder, userIsAdmin } from "@/lib/auth/session";
+import { clientIp, takeRateLimit } from "@/lib/security/rate-limit";
+import { verifyTurnstile } from "@/lib/security/turnstile";
+import { siteOrigin } from "@/lib/site-origin";
 import {
   consentSchema,
   contactsSchema,
@@ -14,6 +16,8 @@ import {
   fieldErrors,
   heroSchema,
   occasionSchema,
+  PHOTO_MAX_BYTES,
+  PHOTO_TYPES,
   PHOTOS_MAX,
   PHOTOS_MIN,
   storySchema,
@@ -28,28 +32,52 @@ import { newOrderMessage } from "@/lib/notify/new-order-message";
 
 type OrderPatch = Database["public"]["Tables"]["orders"]["Update"];
 
-// Все изменения клиент делает СВОЕЙ сессией — их ограничивает RLS
-// (только свои заказы и только в статусе draft). Секретный ключ нужен
-// лишь для оформления (смена статуса через transition_order).
+// Правки черновика клиент делает СВОЕЙ сессией — их ограничивает RLS
+// (только свои заказы и только в статусе draft). Секретный ключ — для того,
+// что идёт через лимиты: создание черновика, ссылка на загрузку фото,
+// оформление (смена статуса через transition_order).
 
 export type FormState = {
   errors?: FieldErrors;
-  // Код общей ошибки: "save", "locked", "closed", "needHero",
+  // Код общей ошибки: "save", "locked", "closed", "needHero", "captcha", "rate", "anon",
   // "needPhotos:<JSON-массив имён>", "incomplete:<коды>"
   formError?: string;
+  // Введённые значения при ошибке — чтобы форма не стирала их (шаг «Контакты»).
+  values?: Record<string, string>;
 };
 
 function formObject(formData: FormData) {
   return Object.fromEntries(formData.entries());
 }
 
-export async function createDraft() {
-  const user = await requireUser("/orders/new");
+// Начать заказ. Без сессии — сначала проверка Turnstile и лимит с IP, затем
+// тихий анонимный вход (signInAnonymously): email не нужен. Черновик создаёт
+// сервер секретным ключом — так его не обойти мимо лимита.
+export async function startOrder(_prev: FormState, formData: FormData): Promise<FormState> {
+  let user = await getCurrentUser();
   // Заказы закрыты (ORDERS_OPEN) — черновик создаёт только админ.
   if (!userCanOrder(user)) redirect("/orders/new");
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("orders").insert({}).select("id").single();
-  if (error) throw error;
+  const isAdmin = userIsAdmin(user);
+  const ip = await clientIp();
+
+  if (!user) {
+    if (!(await verifyTurnstile(String(formData.get("turnstile") ?? ""), ip))) return { formError: "captcha" };
+    if (!(await takeRateLimit("session", ip))) return { formError: "rate" };
+    const supabase = await createClient();
+    const { data, error } = await supabase.auth.signInAnonymously();
+    if (error || !data.user) {
+      console.error("signInAnonymously failed:", error?.message);
+      return { formError: "anon" };
+    }
+    user = data.user;
+  }
+
+  if (!isAdmin && !(await takeRateLimit("draft", ip))) return { formError: "rate" };
+  const { data, error } = await createAdminClient().from("orders").insert({ user_id: user.id }).select("id").single();
+  if (error) {
+    console.error("startOrder insert failed:", error.message);
+    return { formError: "save" };
+  }
   redirect(`/orders/${data.id}/step/1`);
 }
 
@@ -119,8 +147,14 @@ export async function saveStep(
     }
     case 7: {
       const r = contactsSchema.safeParse(values);
-      if (!r.success) return { errors: fieldErrors(r.error) };
-      failure = await updateDraft(orderId, r.data);
+      if (!r.success) {
+        const typed = Object.fromEntries(Object.entries(values).filter(([k, v]) => k.startsWith("contact_") && typeof v === "string")) as Record<string, string>;
+        return { errors: fieldErrors(r.error), values: typed };
+      }
+      // Email в форме есть только у анонимного клиента; у вошедшего по email
+      // его подставит transition_order при оформлении.
+      const { contact_email, ...rest } = r.data;
+      failure = await updateDraft(orderId, "contact_email" in values ? { ...rest, contact_email } : rest);
       break;
     }
     case 8: {
@@ -203,6 +237,37 @@ export async function deleteHero(orderId: string, heroId: string) {
   revalidatePath(`/orders/${orderId}/step/3`);
 }
 
+// Ссылка на загрузку одного фото. Проверяем заказ (свой черновик), тип, размер,
+// число фото у героя и лимит с IP — только потом выдаём одноразовую ссылку
+// в папку клиента {user}/{order}/. Размер дополнительно держит сам бакет (10 МБ).
+export type PhotoUpload = { path: string; token: string } | { error: "type" | "size" | "limit" | "locked" | "rate" | "save" };
+
+export async function preparePhotoUpload(orderId: string, heroId: string, file: { type: string; size: number }): Promise<PhotoUpload> {
+  const user = await requireUser(`/orders/${orderId}/step/3`);
+  if (!(PHOTO_TYPES as readonly string[]).includes(file.type)) return { error: "type" };
+  if (!(file.size > 0 && file.size <= PHOTO_MAX_BYTES)) return { error: "size" };
+
+  const supabase = await createClient();
+  const { data: hero } = await supabase
+    .from("heroes")
+    .select("id, orders!inner(status), hero_photos(id)")
+    .eq("id", heroId)
+    .eq("order_id", orderId)
+    .maybeSingle();
+  if (!hero || hero.orders.status !== "draft") return { error: "locked" };
+  if (hero.hero_photos.length >= PHOTOS_MAX) return { error: "limit" };
+  if (!userIsAdmin(user) && !(await takeRateLimit("photo", await clientIp()))) return { error: "rate" };
+
+  const ext = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[file.type];
+  const path = `${user.id}/${orderId}/${heroId}-${crypto.randomUUID()}.${ext}`;
+  const { data, error } = await createAdminClient().storage.from("hero-photos").createSignedUploadUrl(path);
+  if (error || !data) {
+    console.error("createSignedUploadUrl failed:", error?.message);
+    return { error: "save" };
+  }
+  return { path, token: data.token };
+}
+
 export async function deletePhoto(orderId: string, photoId: string) {
   await requireUser(`/orders/${orderId}/step/3`);
   const supabase = await createClient();
@@ -239,8 +304,7 @@ export async function submitOrder(orderId: string): Promise<FormState> {
   }
 
   // Уведомление админу — после ответа клиенту: не задерживает и не ломает оформление.
-  const h = await headers();
-  const origin = h.get("origin") ?? `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
+  const origin = await siteOrigin();
   after(async () => {
     const { data: style } = order.style_id
       ? await admin.from("styles").select("name").eq("id", order.style_id).maybeSingle()
@@ -252,6 +316,10 @@ export async function submitOrder(orderId: string): Promise<FormState> {
         priceKzt: order.price_kzt,
         durationSec: order.duration_sec,
         styleName: style?.name ?? null,
+        contactName: order.contact_name,
+        phone: order.contact_phone,
+        telegram: order.contact_telegram,
+        legacyContact: order.contact_handle,
         origin,
       }),
     );

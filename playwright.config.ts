@@ -1,12 +1,13 @@
 import { defineConfig, devices } from "@playwright/test";
 import { existsSync } from "node:fs";
 import { randomBytes } from "node:crypto";
+import { turnstileTestEnv } from "./e2e/turnstile-test-keys";
 
 // Ключи для создания временного пользователя — из .env.local (как у Next.js).
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
 // Два отдельных next dev со своими папками сборки — не мешают `npm run dev`:
-//   open   — ORDERS_OPEN=true: главный путь клиента через мастер;
+//   open   — ORDERS_OPEN=true: главный путь клиента через мастер (без входа);
 //   closed — ORDERS_OPEN=false: «скоро откроем» и лист ожидания.
 // Telegram выключен (пустой токен): тесты не шлют уведомления владельцу.
 // Лог каждого сервера пишется в файл: тесты проверяют, что в нём нет ошибок.
@@ -60,14 +61,14 @@ export default defineConfig({
     },
     {
       command: `npx next dev -p ${OPEN_PORT} > .e2e-server.log 2>&1`,
-      env: { ORDERS_OPEN: "true", NEXT_DIST_DIR: ".next-e2e", TELEGRAM_BOT_TOKEN: "", ...mockClaude, ...mockHiggsfield(OPEN_PORT) },
+      env: { ORDERS_OPEN: "true", NEXT_DIST_DIR: ".next-e2e", TELEGRAM_BOT_TOKEN: "", ...turnstileTestEnv, ...mockClaude, ...mockHiggsfield(OPEN_PORT) },
       url: `http://localhost:${OPEN_PORT}/login`,
       timeout: 180_000,
       reuseExistingServer: false,
     },
     {
       command: `npx next dev -p ${CLOSED_PORT} > .e2e-closed-server.log 2>&1`,
-      env: { ORDERS_OPEN: "false", NEXT_DIST_DIR: ".next-e2e-closed", TELEGRAM_BOT_TOKEN: "", ...mockClaude, ...mockHiggsfield(CLOSED_PORT) },
+      env: { ORDERS_OPEN: "false", NEXT_DIST_DIR: ".next-e2e-closed", TELEGRAM_BOT_TOKEN: "", ...turnstileTestEnv, ...mockClaude, ...mockHiggsfield(CLOSED_PORT) },
       url: `http://localhost:${CLOSED_PORT}/login`,
       timeout: 180_000,
       reuseExistingServer: false,

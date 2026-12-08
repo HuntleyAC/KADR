@@ -1,42 +1,24 @@
 /**
  * Главный путь клиента в настоящем браузере:
  * (сервер с ORDERS_OPEN=true — см. playwright.config.ts)
- * вход → 8 шагов мастера → 2 героя с фото → итог → оформление →
- * страница заказа с номером, суммой и сообщением про реквизиты Kaspi.
+ * главная → «Оформить заказ» → без входа (Turnstile с тестовыми ключами Cloudflare
+ * + анонимная сессия) → 8 шагов мастера → 2 героя с фото → контакты → итог →
+ * оформление → реквизиты Kaspi и личная ссылка → ссылка открывается на «другом устройстве».
  * Падает и на ошибках в консоли браузера, и на ошибках в логе next dev.
  * Запуск: npm run test:e2e
  */
-import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "@playwright/test";
 import { createServerClient } from "@supabase/ssr";
 
 import { readFileSync } from "node:fs";
-import { admin, png, testUsers } from "../tests/helpers";
+import { admin, cleanupUsers, png, testUsers } from "../tests/helpers";
+import { ipHash } from "../src/lib/security/ip-hash";
 import { parseAdminEmails } from "../src/lib/auth/admin-emails";
 
 const users = testUsers("e2e-test");
 const MOCK_CLAUDE = "http://localhost:3299";
 const MOCK_HF = "http://localhost:3298";
 const browserErrors: string[] = [];
-
-// Вход без письма: создаём пользователя и кладём в браузер cookie сессии
-// ровно такие, какие ставит сайт после перехода по ссылке.
-async function signIn(context: BrowserContext) {
-  const user = await users.make("client");
-  const jar = new Map<string, string>();
-  const ssr = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
-    cookies: {
-      getAll: () => [...jar].map(([name, value]) => ({ name, value })),
-      setAll: (list) => list.forEach(({ name, value }) => (value ? jar.set(name, value) : jar.delete(name))),
-    },
-  });
-  // Пароль временного пользователя знает только helpers — проще выпустить ссылку.
-  const link = await admin.auth.admin.generateLink({ type: "magiclink", email: user.email });
-  if (link.error) throw link.error;
-  const verified = await ssr.auth.verifyOtp({ token_hash: link.data.properties.hashed_token, type: "magiclink" });
-  if (verified.error) throw verified.error;
-  await context.addCookies([...jar].map(([name, value]) => ({ name, value, domain: "localhost", path: "/", sameSite: "Lax" as const })));
-  return user;
-}
 
 // Сессия НАСТОЯЩЕГО админа из ADMIN_EMAILS (как в smoke-тесте): письмо не уходит,
 // в конце закрывается только эта сессия.
@@ -67,8 +49,18 @@ test.afterAll(async () => {
   for (const signOut of adminSignOuts) await signOut();
 });
 
+// Анонимные клиенты, созданные в браузере, — удаляются в конце.
+const anonymousIds: string[] = [];
+
 test.beforeAll(async () => {
   await users.cleanupStale();
+  // Лимиты с IP: локальные прогоны не должны упираться в попытки прошлых прогонов.
+  const local = ["::1", "127.0.0.1", "::ffff:127.0.0.1", "unknown"].map(ipHash);
+  await admin.from("rate_limit_hits").delete().in("ip_hash", local);
+});
+
+test.afterAll(async () => {
+  await cleanupUsers(anonymousIds);
 });
 
 // Временный стиль заказа: проверка снимка промпта меняет его шаблон, не трогая настоящие Справочники.
@@ -79,7 +71,7 @@ test.afterAll(async () => {
   if (tempStyleId) await admin.from("styles").delete().eq("id", tempStyleId);
 });
 
-test("клиент создаёт заказ с фото, админ отмечает оплату и меняет статус", async ({ page, context, browser }) => {
+test("клиент создаёт заказ с фото, админ отмечает оплату и меняет статус", async ({ page, browser }) => {
   // Весь путь от мастера до генераций и отмены — длинный сценарий.
   test.setTimeout(300_000);
   // Next.js 16 хранит скрытые копии открытых ранее страниц (для мгновенного
@@ -90,15 +82,20 @@ test("клиент создаёт заказ с фото, админ отмеч�
   });
   page.on("pageerror", (e) => browserErrors.push(e.message));
 
-  const user = await signIn(context);
-
-  // Начало
+  // Начало: без входа — «Оформить заказ» сразу ведёт в первый шаг мастера.
   await page.goto("/");
+  await expect(page.getByRole("link", { name: "Войти" })).toBeVisible();
   await main().getByTestId("hero-order").click();
-  await expect(page).toHaveURL(/\/orders\/new$/);
-  await main().getByRole("button", { name: "Начать" }).click();
-  await expect(page).toHaveURL(/\/orders\/[0-9a-f-]+\/step\/1$/);
+  await expect(page).toHaveURL(/\/orders\/[0-9a-f-]+\/step\/1$/, { timeout: 30_000 });
+  await expect(page).not.toHaveURL(/login/);
   const orderId = page.url().match(/orders\/([0-9a-f-]+)\//)![1];
+  const { data: owner } = await admin.from("orders").select("user_id").eq("id", orderId).single();
+  const user = { id: owner!.user_id };
+  anonymousIds.push(user.id);
+  const { data: authUser } = await admin.auth.admin.getUserById(user.id);
+  expect(authUser.user?.is_anonymous).toBe(true);
+  // В шапке — «Мои заказы» и «Войти» (вход по email необязателен).
+  await expect(page.getByRole("link", { name: "Мои заказы" })).toBeVisible();
 
   // 1. Повод: без выбора — ошибка, затем выбор
   await main().getByRole("button", { name: "Далее" }).click();
@@ -165,11 +162,18 @@ test("клиент создаёт заказ с фото, админ отмеч�
   await main().getByText("Да", { exact: true }).click();
   await main().getByRole("button", { name: "Далее" }).click();
 
-  // 7. Контакты: email из входа
+  // 7. Контакты: имя + телефон или Telegram (хотя бы одно), email — по желанию
   await expect(page).toHaveURL(/step\/7$/);
-  await expect(main()).toContainText(user.email);
-  await main().getByText("Telegram", { exact: true }).click();
-  await main().getByLabel("Ник в Telegram или номер телефона").fill("@asel_test");
+  await main().getByRole("button", { name: "Далее" }).click();
+  await expect(main().getByText("Заполните это поле")).toBeVisible();
+  await expect(main().getByRole("alert").filter({ hasText: "Укажите телефон или Telegram — хотя бы что-то одно" })).toBeVisible();
+  await main().getByLabel("Ваше имя").fill("Ерлан");
+  await main().getByLabel("Телефон").fill("+7 701 12");
+  await main().getByRole("button", { name: "Далее" }).click();
+  await expect(main().getByText("Номер в формате +7XXXXXXXXXX")).toBeVisible();
+  await main().getByLabel("Телефон").fill("");
+  await main().getByLabel("Telegram").fill("erlan_e2e");
+  await main().getByLabel("Email (необязательно)").fill("erlan-e2e@example.com");
   await main().getByRole("button", { name: "Далее" }).click();
 
   // 8. Согласие обязательно
@@ -204,8 +208,34 @@ test("клиент создаёт заказ с фото, админ отмеч�
   await expect(main().getByText("5–7 рабочих дней", { exact: false })).toBeVisible();
 
   // В базе: статус, цена, 3 фото
-  const { data: order } = await admin.from("orders").select("status, price_kzt, contact_email").eq("id", orderId).single();
-  expect(order).toEqual({ status: "awaiting_payment", price_kzt: 45000, contact_email: user.email });
+  const { data: order } = await admin
+    .from("orders")
+    .select("status, price_kzt, contact_email, contact_name, contact_phone, contact_telegram, access_token")
+    .eq("id", orderId)
+    .single();
+  expect(order).toMatchObject({
+    status: "awaiting_payment",
+    price_kzt: 45000,
+    contact_email: "erlan-e2e@example.com",
+    contact_name: "Ерлан",
+    contact_phone: null,
+    contact_telegram: "@erlan_e2e",
+  });
+
+  // Личная ссылка: показана с подсказкой «Сохраните ссылку» и открывается
+  // на «другом устройстве» (новый браузер без cookie) — без входа.
+  const link = main().getByTestId("order-link");
+  await expect(link).toContainText("Сохраните ссылку");
+  const sharedUrl = await link.getByTestId("order-link-url").inputValue();
+  expect(sharedUrl).toMatch(new RegExp(`/o/${order!.access_token}$`));
+  const otherDevice = await browser.newContext({ locale: "ru-RU" });
+  const shared = await otherDevice.newPage();
+  await shared.goto(sharedUrl);
+  await expect(shared.getByRole("main").getByRole("heading", { level: 1 })).toHaveText(/Заказ KADR-\d+/);
+  await expect(shared.getByRole("main").getByTestId("order-status")).toHaveText("Ждёт оплаты");
+  await expect(shared.getByRole("main").getByTestId("order-amount")).toHaveText(/45\s000 ₸/);
+  await expect(shared.getByRole("main")).not.toContainText("Болат");
+  await otherDevice.close();
   const { count } = await admin.from("hero_photos").select("id", { count: "exact", head: true }).eq("order_id", orderId);
   expect(count).toBe(3);
 
@@ -228,7 +258,8 @@ test("клиент создаёт заказ с фото, админ отмеч�
   const status = adminMain().getByTestId("admin-order-status");
   await expect(status).toHaveText("Ждёт оплаты");
   await expect(adminMain()).toContainText("Асель");
-  await expect(adminMain()).toContainText(user.email);
+  await expect(adminMain()).toContainText("Ерлан · @erlan_e2e");
+  await expect(adminMain()).toContainText("erlan-e2e@example.com");
 
   const payForm = adminMain().getByTestId("pay-form");
   await expect(payForm.getByLabel("Сумма, ₸")).toHaveValue("45000");

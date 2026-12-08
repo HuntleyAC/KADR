@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { contactLine } from "@/lib/orders/contacts";
 import { t } from "@/content";
 import { requireAdmin } from "@/lib/auth/session";
 import { ACTIVE_STATUSES, listOrders, ORDER_STATUSES, parseFilter, type OrderFilter } from "@/lib/admin/queries";
@@ -69,8 +70,8 @@ export default async function AdminOrdersPage({ searchParams }: PageProps<"/admi
                   </td>
                   <td className="py-2 pr-4 whitespace-nowrap">{new Date(o.created_at).toLocaleDateString("ru-RU")}</td>
                   <td className="py-2 pr-4">
-                    {o.contact_email ?? "—"}
-                    {o.contact_handle && <span className="block text-zinc-500">{o.contact_handle}</span>}
+                    {contactLine(o) || "—"}
+                    {o.contact_email && <span className="block text-zinc-500">{o.contact_email}</span>}
                   </td>
                   <td className="py-2 pr-4">{t.orders.status[o.status]}</td>
                   <td className="py-2 pr-4">{o.duration_sec ? `${o.duration_sec} с` : "—"}</td>

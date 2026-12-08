@@ -26,7 +26,7 @@ export async function listOrders(filter: OrderFilter) {
   const admin = createAdminClient();
   let q = admin
     .from("orders")
-    .select("id, number, status, occasion, duration_sec, price_kzt, contact_email, contact_messenger, contact_handle, created_at")
+    .select("id, number, status, occasion, duration_sec, price_kzt, contact_email, contact_messenger, contact_handle, contact_name, contact_phone, contact_telegram, created_at")
     .order("created_at", { ascending: false })
     .limit(300);
   if (filter === "active") q = q.in("status", ACTIVE_STATUSES);

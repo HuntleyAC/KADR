@@ -330,11 +330,15 @@ export type Database = {
       }
       orders: {
         Row: {
+          access_token: string
           consent_data_at: string | null
           consent_showcase: boolean
           contact_email: string | null
           contact_handle: string | null
           contact_messenger: Database["public"]["Enums"]["messenger"] | null
+          contact_name: string | null
+          contact_phone: string | null
+          contact_telegram: string | null
           created_at: string
           delivered_at: string | null
           duration_sec: number | null
@@ -354,11 +358,15 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          access_token?: string
           consent_data_at?: string | null
           consent_showcase?: boolean
           contact_email?: string | null
           contact_handle?: string | null
           contact_messenger?: Database["public"]["Enums"]["messenger"] | null
+          contact_name?: string | null
+          contact_phone?: string | null
+          contact_telegram?: string | null
           created_at?: string
           delivered_at?: string | null
           duration_sec?: number | null
@@ -377,11 +385,15 @@ export type Database = {
           voiceover?: Database["public"]["Enums"]["voiceover"]
         }
         Update: {
+          access_token?: string
           consent_data_at?: string | null
           consent_showcase?: boolean
           contact_email?: string | null
           contact_handle?: string | null
           contact_messenger?: Database["public"]["Enums"]["messenger"] | null
+          contact_name?: string | null
+          contact_phone?: string | null
+          contact_telegram?: string | null
           created_at?: string
           delivered_at?: string | null
           duration_sec?: number | null
@@ -461,6 +473,28 @@ export type Database = {
           duration_sec?: number
           price_kzt?: number
           updated_at?: string
+        }
+        Relationships: []
+      }
+      rate_limit_hits: {
+        Row: {
+          bucket: string
+          created_at: string
+          id: number
+          ip_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          bucket: string
+          created_at?: string
+          id?: never
+          ip_hash: string
+        }
+        Update: {
+          bucket?: string
+          created_at?: string
+          id?: never
+          ip_hash?: string
         }
         Relationships: []
       }
@@ -672,11 +706,15 @@ export type Database = {
           p_order_id: string
         }
         Returns: {
+          access_token: string
           consent_data_at: string | null
           consent_showcase: boolean
           contact_email: string | null
           contact_handle: string | null
           contact_messenger: Database["public"]["Enums"]["messenger"] | null
+          contact_name: string | null
+          contact_phone: string | null
+          contact_telegram: string | null
           created_at: string
           delivered_at: string | null
           duration_sec: number | null
@@ -732,6 +770,15 @@ export type Database = {
         }
         Returns: number
       }
+      rate_limit_take: {
+        Args: {
+          p_bucket: string
+          p_ip_hash: string
+          p_limit: number
+          p_window: string
+        }
+        Returns: boolean
+      }
       refresh_prompt_snapshot: {
         Args: {
           p_actor: string
@@ -745,6 +792,19 @@ export type Database = {
       }
       release_chat_lock: { Args: { p_order_id: string }; Returns: undefined }
       select_generation: { Args: { p_id: string }; Returns: undefined }
+      stale_anonymous_drafts: {
+        Args: { p_days?: number }
+        Returns: {
+          order_id: string
+          user_id: string
+        }[]
+      }
+      stale_anonymous_users: {
+        Args: { p_days?: number }
+        Returns: {
+          user_id: string
+        }[]
+      }
       transition_order: {
         Args: {
           p_actor: string
@@ -753,11 +813,15 @@ export type Database = {
           p_to: Database["public"]["Enums"]["order_status"]
         }
         Returns: {
+          access_token: string
           consent_data_at: string | null
           consent_showcase: boolean
           contact_email: string | null
           contact_handle: string | null
           contact_messenger: Database["public"]["Enums"]["messenger"] | null
+          contact_name: string | null
+          contact_phone: string | null
+          contact_telegram: string | null
           created_at: string
           delivered_at: string | null
           duration_sec: number | null

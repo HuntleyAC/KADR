@@ -36,7 +36,8 @@ export async function updateSession(request: NextRequest) {
   // Без входа в админку и в заказы — сразу HTTP-редирект на вход. Это удобство,
   // а не защита: доступ всё равно проверяют requireAdmin()/requireUser() и RLS.
   const path = request.nextUrl.pathname;
-  const needsLogin = ["/admin", "/orders"].some((p) => path === p || path.startsWith(`${p}/`));
+  // /orders/new открыт всем: там гостю создаётся анонимная сессия (без email).
+  const needsLogin = path !== "/orders/new" && ["/admin", "/orders"].some((p) => path === p || path.startsWith(`${p}/`));
   if (!user && needsLogin) {
     const login = new URL("/login", request.url);
     login.searchParams.set("next", path + request.nextUrl.search);

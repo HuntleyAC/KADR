@@ -36,7 +36,7 @@ export default async function StepPage({ params }: PageProps<"/orders/[id]/step/
     case 3:
       return (
         <WizardShell orderId={id} step={3} title={w.heroes.title} lead={w.heroes.lead}>
-          <HeroesStep orderId={id} userId={user.id} heroes={await getHeroesWithPhotos(id)} />
+          <HeroesStep orderId={id} heroes={await getHeroesWithPhotos(id)} />
         </WizardShell>
       );
     case 4:
@@ -59,8 +59,18 @@ export default async function StepPage({ params }: PageProps<"/orders/[id]/step/
       );
     case 7:
       return (
-        <WizardShell orderId={id} step={7} title={w.contacts.title}>
-          <ContactsForm orderId={id} email={user.email ?? ""} messenger={order.contact_messenger} handle={order.contact_handle} />
+        <WizardShell orderId={id} step={7} title={w.contacts.title} lead={w.contacts.lead}>
+          <ContactsForm
+            orderId={id}
+            loginEmail={user.is_anonymous ? null : (user.email ?? null)}
+            values={{
+              name: order.contact_name,
+              phone: order.contact_phone,
+              // Старые черновики: ник из прежнего поля, если это Telegram.
+              telegram: order.contact_telegram ?? (order.contact_messenger === "telegram" ? order.contact_handle : null),
+              email: order.contact_email,
+            }}
+          />
         </WizardShell>
       );
     default:
