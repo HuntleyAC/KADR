@@ -52,6 +52,8 @@ async function check(name, path, cookieHeader, test, init = {}) {
 
 try {
   await check("гость: главная открывается", "/", "", (r, h) => r.status === 200 && h.includes("KADR"));
+  await check("гость: на главной кнопка «Оформить заказ» в мастер, листа ожидания нет", "/", "", (r, h) =>
+    /<a[^>]*data-testid="hero-order"[^>]*>Оформить заказ<\/a>/.exec(h)?.[0].includes('href="/orders/new"') === true && !h.includes('data-testid="waitlist"'));
   await check("гость: из админки — на вход", "/admin", "", (r) => r.status === 307 && (r.headers.get("location") || "").includes("/login"));
   await check("админ: сайт узнаёт сессию", "/", cookie, (r, h) => h.includes(email) && h.includes("Выйти"));
   await check("админ: в шапке есть «Админка» (ADMIN_EMAILS на хостинге верный)", "/", cookie, (r, h) => h.includes('href="/admin"'));
@@ -60,6 +62,8 @@ try {
   await check("админ: лимит расходов свой для каждой длины ролика", "/admin/settings", cookie, (r, h) => h.includes("order_spend_limit_usd_120"));
   await check("админ: лист ожидания выгружается в CSV", "/admin/waitlist/csv", cookie, (r, h) =>
     r.status === 200 && (r.headers.get("content-type") || "").includes("text/csv") && h.replace(/^\uFEFF/, "").startsWith("email,created_at"));
+  await check("клиент: /orders/new — мастер заказа (ORDERS_OPEN=true на хостинге)", "/orders/new", clientCookie, (r, h) =>
+    r.status === 200 && h.includes("Новый ролик") && h.includes("Начать") && !h.includes('data-testid="waitlist"'));
   await check("клиент: /admin — настоящий 404", "/admin", clientCookie, (r, h) => r.status === 404 && !h.includes("Вы вошли как"));
   await check("клиент: CSV листа ожидания — 404", "/admin/waitlist/csv", clientCookie, (r) => r.status === 404);
   await check("клиент: чат с Claude — 404", "/admin/orders/00000000-0000-4000-8000-000000000000/chat", clientCookie, (r) => r.status === 404, {

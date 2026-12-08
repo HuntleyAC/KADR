@@ -153,6 +153,34 @@ body::after {
       font-size: 1.125rem;
     }
   }
+  /* Главный призыв «Оформить заказ»: крупнее и с тёплым свечением. */
+  .btn-cta {
+    padding: 1rem 2.25rem;
+    font-size: 1.125rem;
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent),
+      0 10px 36px -6px color-mix(in srgb, var(--accent) 65%, transparent);
+    transition:
+      background-color 150ms,
+      box-shadow 200ms,
+      transform 200ms;
+  }
+  .btn-cta:hover {
+    box-shadow:
+      0 0 0 1px var(--accent),
+      0 14px 44px -4px color-mix(in srgb, var(--accent) 80%, transparent);
+  }
+  @media (min-width: 40rem) {
+    .btn-cta {
+      padding: 1.15rem 2.75rem;
+      font-size: 1.25rem;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .btn-cta:hover {
+      transform: translateY(-1px);
+    }
+  }
 
   /* Карточка: скругление, тонкая рамка, чуть светлее фона. */
   .card {

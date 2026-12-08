@@ -38,7 +38,7 @@ src/lib/admin/queries.ts (там тоже requireAdmin). Не-админу proxy
 
 ## Приём заказов
 
-`ORDERS_OPEN` (по умолчанию false): клиент видит лист ожидания, оформить заказ
+`ORDERS_OPEN` (по умолчанию false; сейчас true — демо): клиент видит лист ожидания в /orders/new, оформить заказ
 может только админ (`userCanOrder` в src/lib/auth/session.ts — проверять на
 сервере в каждом действии, создающем или оформляющем заказ). smoke проверяет
 закрытый режим, e2e — оба (два сервера в playwright.config.ts).

@@ -192,11 +192,12 @@ describe("гость", () => {
     expect(r.html).toMatch(/22\s500 ₸/);
   });
 
-  it("пока заказы закрыты — видит «Скоро откроем заказы» и лист ожидания вместо кнопки", async () => {
+  it("на главной кнопка «Оформить заказ» ведёт в мастер, листа ожидания нет (даже когда заказы закрыты)", async () => {
     const r = await get("/");
-    expect(r.html).toContain("Скоро откроем заказы");
-    expect(r.html).toContain("Сообщить мне");
-    expect(r.html).not.toContain('href="/orders/new"');
+    const button = /<a[^>]*data-testid="hero-order"[^>]*>Оформить заказ<\/a>/.exec(r.html)?.[0] ?? "";
+    expect(button).toContain('href="/orders/new"');
+    expect(r.html).not.toContain("Скоро откроем заказы");
+    expect(r.html).not.toContain("Сообщить мне");
   });
 
   it("видит политику конфиденциальности", async () => {

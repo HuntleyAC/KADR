@@ -3,8 +3,6 @@ import { Suspense } from "react";
 import { t } from "@/content";
 import { formatKzt, scenesFor } from "@/lib/orders/format";
 import { getPrices, getPublicSettings } from "@/lib/orders/queries";
-import { ordersOpen } from "@/lib/orders/orders-open";
-import { Waitlist } from "@/components/waitlist";
 import { FilmDivider, Reveal } from "@/components/reveal";
 import { HeroReel } from "@/components/landing/reel";
 import {
@@ -27,17 +25,12 @@ const STEP_ICONS = [PenPhotoIcon, ClapperIcon, PlayIcon];
 const POPULAR_SEC = 60;
 
 export default function Home() {
-  // Пока заказы закрыты (ORDERS_OPEN), основная кнопка ведёт к листу ожидания внизу страницы.
-  // Админ начинает заказ по адресу /orders/new.
-  const open = ordersOpen();
-  const primary = open ? (
-    <Link href="/orders/new" className="btn btn-primary btn-lg">
+  // Главная кнопка всегда ведёт в мастер. Если заказы закрыты (ORDERS_OPEN=false),
+  // /orders/new сама покажет клиенту лист ожидания.
+  const orderButton = (testId: string) => (
+    <Link href="/orders/new" className="btn btn-primary btn-lg btn-cta" data-testid={testId}>
       {h.cta}
     </Link>
-  ) : (
-    <a href="#waitlist" className="btn btn-primary btn-lg">
-      {h.hero.waitlist}
-    </a>
   );
 
   return (
@@ -53,7 +46,7 @@ export default function Home() {
             </Suspense>
           </p>
           <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
-            {primary}
+            {orderButton("hero-order")}
             <a href="#how" className="btn btn-secondary btn-lg">
               {h.hero.how}
             </a>
@@ -158,10 +151,10 @@ export default function Home() {
           </div>
         </Reveal>
 
-        <section id="waitlist" className="hero-glow flex scroll-mt-6 flex-col items-center gap-6 py-6 text-center">
+        <section className="hero-glow flex flex-col items-center gap-6 py-6 text-center">
           <h2 className="text-4xl sm:text-5xl">{h.finalTitle}</h2>
-          <p className="max-w-lg text-zinc-400">{open ? h.finalLeadOpen : h.finalLead}</p>
-          {open ? primary : <Waitlist />}
+          <p className="max-w-lg text-zinc-400">{h.finalLead}</p>
+          {orderButton("final-order")}
         </section>
 
         <footer className="border-t border-zinc-200 pt-6 text-sm text-zinc-500 dark:border-zinc-800">

@@ -94,7 +94,7 @@ test("клиент создаёт заказ с фото, админ отмеч�
 
   // Начало
   await page.goto("/");
-  await page.getByRole("link", { name: "Создать ролик" }).first().click();
+  await main().getByTestId("hero-order").click();
   await expect(page).toHaveURL(/\/orders\/new$/);
   await main().getByRole("button", { name: "Начать" }).click();
   await expect(page).toHaveURL(/\/orders\/[0-9a-f-]+\/step\/1$/);
