@@ -65,10 +65,17 @@ describe("анонимный клиент", () => {
     expect(data!.access_token).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it("старые контакты (мессенджер + ник) пока засчитываются", async () => {
+  it("старые контакты (мессенджер + ник) больше не засчитываются", async () => {
     const { orderId } = await makeOrder(A, { skip: ["contacts"] });
     await admin.from("orders").update({ contact_messenger: "whatsapp", contact_handle: "+77011234567" }).eq("id", orderId);
-    expect(await missing(orderId)).toEqual([]);
+    expect(await missing(orderId)).toEqual(["contacts"]);
+  });
+
+  it("анонимный клиент тоже не создаёт заказ и не грузит фото напрямую", async () => {
+    expect((await A.db.from("orders").insert({})).error).not.toBeNull();
+    const { orderId } = await makeOrder(A, { skip: ["heroes"] });
+    const up = await A.db.storage.from("hero-photos").upload(`${A.id}/${orderId}/direct.png`, png, { contentType: "image/png" });
+    expect(up.error).not.toBeNull();
   });
 
   it("личная ссылка: только номер, статус и сумма; черновик и неверный токен — ничего", async () => {

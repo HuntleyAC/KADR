@@ -56,7 +56,15 @@ try {
     /<a[^>]*data-testid="hero-order"[^>]*>Оформить заказ<\/a>/.exec(h)?.[0].includes('href="/orders/new"') === true && !h.includes('data-testid="waitlist"'));
   await check("гость: /orders/new без входа — проверка Turnstile и старт мастера (ключи Turnstile заданы)", "/orders/new", "", (r, h) =>
     r.status === 200 && h.includes('data-testid="start-order"') && !h.includes("Проверка от роботов не настроена"));
-  await check("гость: личная ссылка с неверным токеном — 404", `/o/${"0".repeat(64)}`, "", (r) => r.status === 404);
+  // На проде с Partial Prerendering статус уже 200, когда страница вызывает notFound():
+  // проверяем, что заказа нет и показана страница «не найдено».
+  await check("гость: личная ссылка с неверным токеном — «не найдено», без заказа", `/o/${"0".repeat(64)}`, "", (r, h) =>
+    h.includes("NEXT_HTTP_ERROR_FALLBACK;404") && !h.includes("Заказ KADR-") && !h.includes('data-testid="order-status"'));
+  const { data: placed } = await admin.from("orders").select("number, access_token").neq("status", "draft").limit(1).maybeSingle();
+  if (placed) {
+    await check("гость: личная ссылка оформленного заказа открывается без входа", `/o/${placed.access_token}`, "", (r, h) =>
+      r.status === 200 && h.includes(`Заказ KADR-${placed.number}`) && h.includes('data-testid="order-status"') && h.includes("noindex"));
+  }
   await check("cron очистки без секрета — 401", "/api/cron/purge", "", (r) => r.status === 401);
   await check("гость: из админки — на вход", "/admin", "", (r) => r.status === 307 && (r.headers.get("location") || "").includes("/login"));
   await check("админ: сайт узнаёт сессию", "/", cookie, (r, h) => h.includes(email) && h.includes("Выйти"));

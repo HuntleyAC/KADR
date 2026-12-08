@@ -37,14 +37,16 @@ describe("фото героя", () => {
   it("не больше 5 фото на героя — даже в обход интерфейса", async () => {
     const { orderId, heroId } = await makeOrder(C, { photos: 5 });
     const path = `${C.id}/${orderId}/${heroId}-6.png`;
-    await C.db.storage.from("hero-photos").upload(path, png, { contentType: "image/png" });
+    await admin.storage.from("hero-photos").upload(path, png, { contentType: "image/png" });
     const row = await C.db.from("hero_photos").insert({ hero_id: heroId!, order_id: orderId, storage_path: path });
     expect(row.error?.message).toContain("hero_photo_limit");
   });
 
   it("HEIC в хранилище не принимается", async () => {
     const { orderId } = await makeOrder(C, { skip: ["heroes"] });
-    const up = await C.db.storage.from("hero-photos").upload(`${C.id}/${orderId}/x.heic`, png, { contentType: "image/heic" });
+    // Даже по ссылке от сервера: тип проверяет сам бакет.
+    const ticket = await admin.storage.from("hero-photos").createSignedUploadUrl(`${C.id}/${orderId}/x.heic`);
+    const up = await C.db.storage.from("hero-photos").uploadToSignedUrl(ticket.data!.path, ticket.data!.token, png, { contentType: "image/heic" });
     expect(up.error).not.toBeNull();
   });
 });

@@ -34,7 +34,7 @@ npm run dev                 # http://localhost:3000
 - В Supabase должен быть включён **Anonymous sign-ins**
   (Authentication → Sign In / Providers). CAPTCHA в настройках Supabase Auth
   не включать: Turnstile проверяет наш сервер (иначе сломается вход админа и тесты).
-- Защита от спама: Cloudflare Turnstile перед созданием сессии
+- Защита от спама (клиент не создаёт заказы и не грузит фото напрямую — миграция 20261208150000): Cloudflare Turnstile перед созданием сессии
   (`NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`), лимиты с одного IP
   в час — сессии, черновики, фото (`src/lib/security/rate-limit.ts`), фото до 10 МБ
   (проверка на сервере и лимит бакета). Черновик создаёт сервер (`startOrder`),

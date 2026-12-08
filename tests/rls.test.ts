@@ -22,8 +22,9 @@ beforeAll(async () => {
   A = await users.make("a");
   B = await users.make("b");
 
-  // Клиент A создаёт черновик, героя и загружает фото — всё штатно.
-  const order = await A.db.from("orders").insert({ occasion: "birthday" }).select().single();
+  // Черновик и файл фото создаёт сервер (startOrder, preparePhotoUpload);
+  // героя и строку фото — клиент A сам, как в мастере.
+  const order = await admin.from("orders").insert({ user_id: A.id, occasion: "birthday" }).select().single();
   if (order.error) throw order.error;
   orderA = order.data.id;
 
@@ -36,7 +37,7 @@ beforeAll(async () => {
   heroA = hero.data.id;
 
   photoPathA = `${A.id}/${orderA}/photo-1.png`;
-  const upload = await A.db.storage
+  const upload = await admin.storage
     .from("hero-photos")
     .upload(photoPathA, png, { contentType: "image/png" });
   if (upload.error) throw upload.error;
@@ -159,9 +160,33 @@ describe("статус и служебные поля меняет только 
     ).not.toBeNull();
   });
 
-  it("клиент не создаёт заказ сразу оплаченным или на чужое имя", async () => {
+  it("клиент не создаёт заказы напрямую — только сервер (Turnstile и лимит с IP)", async () => {
+    expect((await A.db.from("orders").insert({})).error).not.toBeNull();
+    expect((await A.db.from("orders").insert({ occasion: "birthday" })).error).not.toBeNull();
     expect((await A.db.from("orders").insert({ status: "paid" })).error).not.toBeNull();
     expect((await A.db.from("orders").insert({ user_id: B.id })).error).not.toBeNull();
+  });
+
+  it("клиент не загружает фото напрямую даже в свой черновик — только по ссылке от сервера", async () => {
+    const path = `${A.id}/${orderA}/direct.png`;
+    const up = await A.db.storage.from("hero-photos").upload(path, png, { contentType: "image/png" });
+    expect(up.error).not.toBeNull();
+    // По одноразовой ссылке (её выдаёт preparePhotoUpload) — можно.
+    const ticket = await admin.storage.from("hero-photos").createSignedUploadUrl(`${A.id}/${orderA}/signed.png`);
+    const signed = await A.db.storage.from("hero-photos").uploadToSignedUrl(ticket.data!.path, ticket.data!.token, png, { contentType: "image/png" });
+    expect(signed.error).toBeNull();
+    await admin.storage.from("hero-photos").remove([`${A.id}/${orderA}/signed.png`]);
+  });
+
+  it("строку фото без загруженного файла клиент не добавит", async () => {
+    const row = await A.db.from("hero_photos").insert({ hero_id: heroA, order_id: orderA, storage_path: `${A.id}/${orderA}/missing.png` });
+    expect(row.error).not.toBeNull();
+  });
+
+  it("бакет фото: не больше 10 МБ и только JPEG/PNG/WEBP", async () => {
+    const { data } = await admin.storage.getBucket("hero-photos");
+    expect(data?.file_size_limit).toBe(10 * 1024 * 1024);
+    expect(data?.allowed_mime_types).toEqual(["image/jpeg", "image/png", "image/webp"]);
   });
 
   it("клиент не пишет в журнал и в оплаты", async () => {

@@ -99,12 +99,16 @@ export async function cleanupUsers(userIds: string[]) {
 }
 
 // Заполненный черновик: всё, кроме того, что передано в skip.
+// Как в приложении: черновик и файлы фото создаёт сервер (секретный ключ),
+// поля, героев и строки фото — сам клиент (RLS).
 export async function makeOrder(user: TestUser, opts: { photos?: number; skip?: string[] } = {}) {
   const skip = new Set(opts.skip ?? []);
   const { data: style } = await admin.from("styles").select("id").eq("is_active", true).limit(1).single();
+  const created = await admin.from("orders").insert({ user_id: user.id }).select("id").single();
+  if (created.error) throw created.error;
   const order = await user.db
     .from("orders")
-    .insert({
+    .update({
       occasion: skip.has("occasion") ? null : "anniversary",
       story: skip.has("story") ? {} : { free: "Мы познакомились в Алматы на катке, и с тех пор каждую зиму возвращаемся туда вдвоём." },
       style_id: skip.has("style") ? null : style!.id,
@@ -113,6 +117,7 @@ export async function makeOrder(user: TestUser, opts: { photos?: number; skip?: 
       contact_telegram: skip.has("contacts") ? null : "@kadr_test",
       consent_data_at: skip.has("consent") ? null : new Date().toISOString(),
     })
+    .eq("id", created.data.id)
     .select("id, number")
     .single();
   if (order.error) throw order.error;
@@ -123,7 +128,7 @@ export async function makeOrder(user: TestUser, opts: { photos?: number; skip?: 
     if (hero.error) throw hero.error;
     for (let i = 0; i < (opts.photos ?? 2); i++) {
       const path = `${user.id}/${orderId}/${hero.data.id}-${i}.png`;
-      const up = await user.db.storage.from("hero-photos").upload(path, png, { contentType: "image/png" });
+      const up = await admin.storage.from("hero-photos").upload(path, png, { contentType: "image/png" });
       if (up.error) throw up.error;
       const row = await user.db.from("hero_photos").insert({ hero_id: hero.data.id, order_id: orderId, storage_path: path });
       if (row.error) throw row.error;
