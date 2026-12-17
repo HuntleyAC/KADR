@@ -27,6 +27,14 @@ export function pageMetadata(lang: Lang, path: string, title: string, descriptio
     title,
     description,
     alternates: alternates(lang, path),
-    openGraph: { title, description, url: alternates(lang, path).canonical },
+    // openGraph страницы заменяет весь openGraph layout — повторяем общие поля.
+    openGraph: {
+      type: "website",
+      siteName: "KADR",
+      locale: lang === "ru" ? "ru_RU" : "en_US",
+      title,
+      description,
+      url: alternates(lang, path).canonical,
+    },
   };
 }

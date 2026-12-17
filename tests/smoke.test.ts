@@ -175,7 +175,7 @@ afterAll(async () => {
 });
 
 // Публичные страницы с английской версией (путь без /en). Дополнять при добавлении страниц.
-const PUBLIC_PATHS = ["/"];
+const PUBLIC_PATHS = ["/", "/about"];
 
 // Кириллица в HTML без скриптов и стилей: текст, атрибуты (alt, title, aria-label), метаданные.
 function cyrillicIn(html: string): string[] {

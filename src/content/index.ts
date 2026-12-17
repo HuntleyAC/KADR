@@ -18,7 +18,7 @@ export type Widen<T> = T extends string
         : T;
 
 // Тексты публичных страниц, у которых есть английская версия.
-export type PublicTexts = Widen<Pick<Texts, "brand" | "meta" | "home" | "site">>;
+export type PublicTexts = Widen<Pick<Texts, "brand" | "meta" | "home" | "site" | "packages" | "about">>;
 
 export function texts(lang: Lang): PublicTexts {
   return lang === "en" ? en : ru;

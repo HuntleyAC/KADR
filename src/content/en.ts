@@ -41,6 +41,35 @@ export const en: PublicTexts = {
       tagline: "Short animated films based on personal stories — as a gift.",
     },
   },
+  packages: {
+    title: "Packages and prices",
+    names: { 30: "Mini", 60: "Film", 120: "Feature film" },
+    length: (s: number) => (s === 30 ? "30 seconds" : s === 60 ? "1 minute" : s === 120 ? "2 minutes" : `${s} seconds`),
+    scenes: (n: number) => `${n} scenes of 10 seconds`,
+    popular: "Popular",
+  },
+  about: {
+    metaTitle: "About",
+    metaDescription:
+      "KADR turns personal stories into short animated films given as gifts. Ordering takes 15–20 minutes, and you approve the script before generation.",
+    title: "About the project",
+    lead: "Short animated films based on personal stories — as a gift.",
+    paragraphs: [
+      "KADR is a platform that turns personal stories into short animated films given as gifts. The main characters are you and your loved ones: how you met, your family's story, an important occasion.",
+      "Ordering takes 15–20 minutes: you answer a few questions about the story, upload photos of the characters and choose the style and length of the film.",
+      "An AI scriptwriter turns your story into scenes, and before generation we send you the script on Telegram or WhatsApp — changes before production are free.",
+    ],
+    videoTitle: "Video about the project",
+    videoSoon: "Video coming soon",
+    videoPlay: "Watch the video about the project",
+    howTitle: "How it works",
+    how: [
+      { title: "Tell your story", text: "Answer questions about the characters and the occasion, and upload their photos." },
+      { title: "Approve the scenes", text: "We send you the script on Telegram or WhatsApp — changes before production are free." },
+      { title: "Get your film", text: "The finished film arrives via a personal link to your order." },
+    ],
+    ctaTitle: "Tell us your story",
+  },
   home: {
     cta: "Order a film",
     seconds: (s: number) => `${s} seconds`,
