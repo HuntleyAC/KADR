@@ -11,6 +11,12 @@ export const ru = {
     description:
       "Расскажите свою историю, загрузите фото — и мы снимем короткий анимационный фильм.",
   },
+  // Общая 404 (app/global-not-found.tsx) не знает язык адреса — подпись на двух языках.
+  notFound: {
+    title: "Страница не найдена",
+    titleEn: "Page not found",
+    home: "На главную",
+  },
   home: {
     cta: "Оформить заказ",
     seconds: (s: number) => `${s} секунд`,

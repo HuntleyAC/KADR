@@ -20,8 +20,8 @@
 
 ## Админка
 
-Каждое действие в src/app/admin/actions.ts начинается с `await requireAdmin()` —
-это проверяет src/app/admin/actions.guard.test.ts. Чтение для админки — через
+Каждое действие в src/app/(ru)/admin/actions.ts начинается с `await requireAdmin()` —
+это проверяет src/app/(ru)/admin/actions.guard.test.ts. Чтение для админки — через
 src/lib/admin/queries.ts (там тоже requireAdmin). Не-админу proxy отдаёт 404.
 «Оплачен» — только через confirm_payment (пишет оплату и статус в одной транзакции).
 
@@ -45,7 +45,7 @@ src/lib/admin/queries.ts (там тоже requireAdmin). Не-админу proxy
 
 ## Заказ без входа
 
-Гость получает анонимную сессию Supabase в `startOrder` (src/app/orders/actions.ts)
+Гость получает анонимную сессию Supabase в `startOrder` (src/app/(ru)/orders/actions.ts)
 только после Turnstile и лимита с IP. Черновики создаёт сервер секретным ключом,
 фото — по ссылке из `preparePhotoUpload`: всё, что создаёт данные, идёт через
 `takeRateLimit` (админа не касается). Анонимного пользователя не считать админом

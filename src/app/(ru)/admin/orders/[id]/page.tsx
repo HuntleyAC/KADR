@@ -7,7 +7,7 @@ import { formatKzt, orderNumber } from "@/lib/orders/format";
 import { OrderSummary } from "@/components/order-summary";
 import { AdminForm } from "@/components/admin-form";
 import { inputClass } from "@/components/input-class";
-import { advanceOrder, cancelOrder, confirmPayment, refreshPrompt, retryDeletePhotos } from "@/app/admin/actions";
+import { advanceOrder, cancelOrder, confirmPayment, refreshPrompt, retryDeletePhotos } from "@/app/(ru)/admin/actions";
 import { CHAT_STATUSES } from "@/lib/claude/engine";
 import { sceneCount } from "@/lib/claude/request";
 import { Chat } from "./chat";

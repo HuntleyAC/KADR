@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   cacheComponents: true,
   partialPrefetching: true,
+  // Два корневых layout (RU в app/(ru), EN в app/en) — общей 404 нужен global-not-found.
+  experimental: { globalNotFound: true },
   turbopack: {
     rules: {
       "*.css": {

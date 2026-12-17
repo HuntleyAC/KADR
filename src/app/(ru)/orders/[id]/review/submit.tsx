@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { t } from "@/content";
 import { FormError, SubmitButton } from "@/components/form";
-import { submitOrder, type FormState } from "@/app/orders/actions";
+import { submitOrder, type FormState } from "@/app/(ru)/orders/actions";
 
 export function SubmitOrder({ orderId, initialError }: { orderId: string; initialError?: string }) {
   const [state, action] = useActionState<FormState>(submitOrder.bind(null, orderId), { formError: initialError });

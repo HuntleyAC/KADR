@@ -1,6 +1,6 @@
 import { t } from "@/content";
 import { AdminForm } from "@/components/admin-form";
-import { confirmGeneration, rejectGeneration, retryGeneration, selectGeneration } from "@/app/admin/actions";
+import { confirmGeneration, rejectGeneration, retryGeneration, selectGeneration } from "@/app/(ru)/admin/actions";
 import { GenerationsPoller } from "./generations-poller";
 
 const g = t.admin.generations;

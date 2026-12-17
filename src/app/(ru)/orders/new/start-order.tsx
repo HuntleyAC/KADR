@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { t } from "@/content";
 import { FormError, SubmitButton } from "@/components/form";
-import { startOrder, type FormState } from "@/app/orders/actions";
+import { startOrder, type FormState } from "@/app/(ru)/orders/actions";
 
 declare global {
   interface Window {

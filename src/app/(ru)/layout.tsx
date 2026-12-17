@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { Inter, Playfair_Display } from "next/font/google";
 import { t } from "@/content";
 import { SiteHeader, SiteHeaderFallback } from "@/components/site-header";
-import "./globals.css";
+import "../globals.css";
 
 const inter = Inter({
   variable: "--font-inter",

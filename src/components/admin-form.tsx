@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { t } from "@/content";
 import { SubmitButton } from "@/components/form";
-import type { AdminFormState } from "@/app/admin/actions";
+import type { AdminFormState } from "@/app/(ru)/admin/actions";
 
 // Форма админки: отправка в server action, «Сохранено» или понятная ошибка.
 // labels — подписи полей, чтобы назвать, какие поля заполнены неверно.

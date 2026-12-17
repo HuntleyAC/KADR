@@ -17,7 +17,7 @@ import { webhookBase } from "@/lib/higgsfield/webhook-base";
 
 // ВСЕ действия админки начинаются с `const user = await requireAdmin();` —
 // до любого обращения к базе секретным ключом. Это проверяет тест
-// src/app/admin/actions.guard.test.ts.
+// src/app/(ru)/admin/actions.guard.test.ts.
 
 export type AdminFormState = {
   errors?: FieldErrors;

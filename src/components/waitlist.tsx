@@ -5,7 +5,7 @@ import { useActionState } from "react";
 import { t } from "@/content";
 import { SubmitButton } from "@/components/form";
 import { inputClass } from "@/components/input-class";
-import { joinWaitlist, type WaitlistState } from "@/app/waitlist/actions";
+import { joinWaitlist, type WaitlistState } from "@/app/(ru)/waitlist/actions";
 
 // «Скоро откроем заказы» + форма листа ожидания (пока ORDERS_OPEN выключен).
 export function Waitlist({ defaultEmail }: { defaultEmail?: string }) {
