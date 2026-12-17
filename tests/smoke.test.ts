@@ -175,7 +175,7 @@ afterAll(async () => {
 });
 
 // Публичные страницы с английской версией (путь без /en). Дополнять при добавлении страниц.
-const PUBLIC_PATHS = ["/", "/about", "/team"];
+const PUBLIC_PATHS = ["/", "/about", "/team", "/contacts"];
 
 // Кириллица в HTML без скриптов и стилей: текст, атрибуты (alt, title, aria-label), метаданные.
 function cyrillicIn(html: string): string[] {
@@ -218,6 +218,29 @@ describe("публичные страницы: RU и EN", () => {
     expect(sitemap.status).toBe(200);
     expect(sitemap.html).toContain('hreflang="en"');
     expect(sitemap.html).not.toContain("/admin");
+  });
+
+  it("визитка: .vcf (vCard 3.0), QR и картинка 1050×600", async () => {
+    const vcf = await fetch(`${BASE}/api/vcard`);
+    expect(vcf.status).toBe(200);
+    expect(vcf.headers.get("content-type")).toContain("text/vcard");
+    expect(vcf.headers.get("content-disposition")).toContain(".vcf");
+    const text = await vcf.text();
+    expect(text).toMatch(/^BEGIN:VCARD\r\nVERSION:3\.0\r\n/);
+    expect(text).toContain("TITLE:CEO & Founder");
+    for (const path of ["/api/vcard/qr", "/api/vcard/card", "/api/vcard/card?lang=en"]) {
+      const r = await fetch(BASE + path);
+      expect(r.status, path).toBe(200);
+      expect(r.headers.get("content-type"), path).toBe("image/png");
+      const png = Buffer.from(await r.arrayBuffer());
+      if (path.startsWith("/api/vcard/card")) {
+        // ширина и высота PNG — в заголовке IHDR
+        expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1050, 600]);
+      }
+    }
+    const page = await get("/contacts");
+    expect(page.html).toContain('data-testid="save-contact"');
+    expect(page.html).toContain('href="/api/vcard"');
   });
 
   it("несуществующая страница — 404", async () => {
