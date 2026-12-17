@@ -70,6 +70,15 @@ export const en: PublicTexts = {
     ],
     ctaTitle: "Tell us your story",
   },
+  team: {
+    metaTitle: "Team",
+    metaDescription: "The KADR team: who makes animated films based on personal stories.",
+    title: "Our team",
+    lead: "The team turning personal stories into animated films.",
+    area: "Focus",
+    achievement: "Achievements",
+    advisors: "Mentors and Advisory Board",
+  },
   home: {
     cta: "Order a film",
     seconds: (s: number) => `${s} seconds`,

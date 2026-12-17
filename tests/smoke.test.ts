@@ -175,7 +175,7 @@ afterAll(async () => {
 });
 
 // Публичные страницы с английской версией (путь без /en). Дополнять при добавлении страниц.
-const PUBLIC_PATHS = ["/", "/about"];
+const PUBLIC_PATHS = ["/", "/about", "/team"];
 
 // Кириллица в HTML без скриптов и стилей: текст, атрибуты (alt, title, aria-label), метаданные.
 function cyrillicIn(html: string): string[] {
@@ -194,6 +194,9 @@ describe("публичные страницы: RU и EN", () => {
     expect(en.html).toContain('<html lang="en"');
     expect(en.html).toMatch(/hrefLang="ru"/);
     expect(cyrillicIn(en.html), `${enPath}: русские строки`).toEqual([]);
+    // Незаполненные данные ([ЗАПОЛНИТЬ…]) на сайте не показываются.
+    expect(ru.html).not.toContain("[ЗАПОЛНИТЬ");
+    expect(en.html).not.toContain("[ЗАПОЛНИТЬ");
   });
 
   it("шапка и футер: разделы, лендинги, блог, переключатель языка", async () => {

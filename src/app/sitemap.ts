@@ -4,7 +4,7 @@ import { siteConfig } from "@/lib/site-config";
 
 // Публичные страницы на двух языках, у каждой — ссылки на обе версии (hreflang).
 export function publicPaths(): string[] {
-  return ["/", "/about"];
+  return ["/", "/about", "/team"];
 }
 
 export default function sitemap(): MetadataRoute.Sitemap {
