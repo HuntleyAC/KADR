@@ -42,7 +42,7 @@ export default defineConfig({
   },
   projects: [
     { name: "open", testMatch: "order-wizard.spec.ts", use: { baseURL: `http://localhost:${OPEN_PORT}` } },
-    { name: "closed", testMatch: "orders-closed.spec.ts", use: { baseURL: `http://localhost:${CLOSED_PORT}` } },
+    { name: "closed", testMatch: ["orders-closed.spec.ts", "public-site.spec.ts"], use: { baseURL: `http://localhost:${CLOSED_PORT}` } },
   ],
   webServer: [
     {

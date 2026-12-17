@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { t } from "@/content";
 
-export const metadata: Metadata = { title: `${t.privacy.title} — ${t.brand.name}` };
+// « — KADR» добавляет шаблон заголовка корневого layout.
+export const metadata: Metadata = { title: t.privacy.title };
 
 export default function PrivacyPage() {
   return (

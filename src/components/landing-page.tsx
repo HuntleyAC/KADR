@@ -12,6 +12,7 @@ import { OrderButton } from "@/components/order-button";
 import { CtaLink } from "@/components/cta-link";
 import { Faq } from "@/components/faq";
 import { FilmDivider } from "@/components/reveal";
+import { GoalOnView } from "@/components/yandex-metrika";
 
 // Один шаблон для всех лендингов сегментов: хиро → боли → как работает → пример → цены → FAQ → CTA.
 export function LandingPage({ segment, lang }: { segment: Segment; lang: Lang }) {
@@ -34,6 +35,7 @@ export function LandingPage({ segment, lang }: { segment: Segment; lang: Lang })
 
   return (
     <main className="flex w-full flex-1 flex-col overflow-x-clip" data-segment={segment}>
+      <GoalOnView name={`landing_view_${segment}`} />
       <section className="hero-glow mx-auto flex w-full max-w-4xl flex-col items-center gap-6 px-6 py-14 text-center sm:py-24">
         <span className="text-sm font-semibold uppercase tracking-wider text-accent">{c.hero.eyebrow}</span>
         <h1 className="text-[2.1rem] leading-[1.1] sm:text-5xl lg:text-6xl" data-testid="landing-title">

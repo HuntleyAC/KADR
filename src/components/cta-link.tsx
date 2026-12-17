@@ -11,8 +11,11 @@ export function CtaLink({
   className,
   testId,
   fallbackUtm,
+  goal,
   children,
 }: {
+  // Цель Метрики при клике (см. YandexMetrika: клик по [data-goal]).
+  goal?: string;
   href: string;
   // Метки, если посетитель пришёл без своих (например, лендинг партнёров → контакты).
   fallbackUtm?: Utm;
@@ -29,7 +32,7 @@ export function CtaLink({
     setTarget(withUtm(href, utm));
   }, [href, fallbackUtm]);
   return (
-    <Link href={target} className={className} data-testid={testId}>
+    <Link href={target} className={className} data-testid={testId} data-goal={goal}>
       {children}
     </Link>
   );

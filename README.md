@@ -110,6 +110,56 @@ npm run dev                 # http://localhost:3000
 - `npm run test:higgsfield` — один прогон с настоящим Higgsfield (~$1,06: кадр + видео Kling), вручную.
   В `npm run check` Higgsfield не вызывается: тесты ходят к заглушке `e2e/mock-higgsfield.mjs`.
 
+## Публичный сайт: разделы, EN, лендинги, блог
+
+- RU по корню (`/about`), EN с префиксом `/en` (`/en/about`). Корневых layout два:
+  `src/app/(ru)/layout.tsx` (lang=ru) и `src/app/en/layout.tsx` (lang=en).
+  Тексты: `src/content/ru.ts` и `src/content/en.ts` (тип `PublicTexts` не даст пропустить строку).
+  Мастер заказа, заказы, вход и админка — только на русском.
+- Разделы: «О проекте» `/about`, «О нас» `/team` (данные — `src/lib/team.ts`),
+  «Контакты» `/contacts`, новости `/news`.
+- Контакты и соцсети — `src/lib/site-config.ts`. Значение `[ЗАПОЛНИТЬ…]` на сайте не показывается.
+- Визитка: `/api/vcard` (.vcf), `/api/vcard/qr` (QR на .vcf), `/api/vcard/card` (PNG 1050×600);
+  `?lang=en` — английская версия.
+- Лендинги: `/l/{couples|parents|birthday|partners}` и `/en/l/…`. Контент —
+  `src/content/landings/{segment}.{ru,en}.ts`, шаблон — `src/components/landing-page.tsx`.
+- Блог: `src/content/news/{slug}.{ru,en}.md`. Frontmatter: `title`, `date` (ГГГГ-ММ-ДД),
+  `lang`, `summary`, `cover` (необязательно, путь в `public/`), `draft`.
+  `draft: true` видно только в разработке; чтобы опубликовать — вписать дату и поставить
+  `draft: false` (без даты сборка упадёт). RSS: `/news/rss.xml`, `/en/news/rss.xml`.
+
+## Яндекс Метрика
+
+1. metrika.yandex.ru → «Добавить счётчик»: адрес `kadr-beta.vercel.app`, включить вебвизор.
+   Номер счётчика — цифры в заголовке.
+2. Vercel → проект → Settings → Environment Variables: `NEXT_PUBLIC_YM_ID` = номер счётчика,
+   окружение Production. Затем Redeploy (переменные `NEXT_PUBLIC_` вшиваются при сборке).
+3. В Метрике → Настройки → Цели добавить цели типа «JavaScript-событие» с идентификаторами:
+   `cta_order_click`, `order_wizard_start`, `order_submitted`, `vcard_download`,
+   `landing_view_couples`, `landing_view_parents`, `landing_view_birthday`, `landing_view_partners`.
+
+Метрика подключается только в production и только при заданном ID. На `/admin`, `/login`
+и личных ссылках `/o/…` её нет; на страницах заказа вебвизор не записывает содержимое
+и ввод (`ym-hide-content`). В цели не передаются параметры — только название события.
+
+### UTM-ссылки для рассылок и Instagram
+
+Метки из ссылки сохраняются в cookie `kadr_utm` на 30 дней и добавляются к кнопкам заказа,
+а Метрика показывает источник в отчёте «Источники → Метки UTM». Шаблон:
+
+```
+https://kadr-beta.vercel.app/l/<сегмент>?utm_source=<источник>&utm_medium=<канал>&utm_campaign=<кампания>
+```
+
+- MailChimp (письмо): `?utm_source=mailchimp&utm_medium=email&utm_campaign=dec_launch`.
+  MailChimp умеет добавлять метки сам: Campaign → Settings → Tracking → Google Analytics
+  link tracking (метки utm_* подходят и для Метрики).
+- Instagram, ссылка в профиле: `?utm_source=instagram&utm_medium=bio&utm_campaign=profile`.
+- Instagram, сторис: `?utm_source=instagram&utm_medium=stories&utm_campaign=<тема>`.
+- Для английской аудитории — те же ссылки с `/en/l/<сегмент>`.
+
+Значения пишите латиницей, без пробелов, в нижнем регистре.
+
 ## Тесты
 
 - `npm test` — быстрые юнит-тесты.

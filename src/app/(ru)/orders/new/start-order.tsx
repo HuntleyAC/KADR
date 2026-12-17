@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { t } from "@/content";
 import { FormError, SubmitButton } from "@/components/form";
 import { startOrder, type FormState } from "@/app/(ru)/orders/actions";
+import { goal } from "@/lib/analytics";
 
 declare global {
   interface Window {
@@ -67,7 +68,7 @@ export function StartOrderAuto({ siteKey }: { siteKey: string }) {
 
   const error = !siteKey ? "captchaOff" : failed ? "captcha" : state.formError;
   return (
-    <form ref={form} action={action} className="flex flex-col items-center gap-4 py-10 text-center" data-testid="start-order">
+    <form ref={form} action={action} onSubmit={() => goal("order_wizard_start")} className="flex flex-col items-center gap-4 py-10 text-center" data-testid="start-order">
       <input ref={token} type="hidden" name="turnstile" />
       {!error && (
         <p className="flex items-center gap-3 text-lg text-zinc-400" role="status">
@@ -85,7 +86,7 @@ export function StartOrderAuto({ siteKey }: { siteKey: string }) {
 export function StartOrderButton() {
   const [state, action] = useActionState<FormState, FormData>(startOrder, {});
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form action={action} onSubmit={() => goal("order_wizard_start")} className="flex flex-col gap-3">
       <div>
         <SubmitButton pending={t.orders.starting}>{t.orders.start}</SubmitButton>
       </div>

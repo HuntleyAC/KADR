@@ -18,7 +18,7 @@ export function OrderButton({
 }) {
   const s = texts(lang).site;
   const button = (
-    <CtaLink href="/orders/new" className={className} testId={testId}>
+    <CtaLink href="/orders/new" className={className} testId={testId} goal="cta_order_click">
       {label ?? s.nav.order}
     </CtaLink>
   );

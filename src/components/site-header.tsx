@@ -29,7 +29,7 @@ export function SiteHeader({ lang }: { lang: Lang }) {
   );
   const lang_ = <LangSwitch label={s.switchLang} short={s.switchLangShort} className="rounded-md border border-zinc-700 px-2 py-1 text-xs font-semibold hover:border-accent hover:text-accent" />;
   const order = (
-    <CtaLink href="/orders/new" className="btn btn-primary px-4 py-2 text-sm" testId="header-order">
+    <CtaLink href="/orders/new" className="btn btn-primary px-4 py-2 text-sm" testId="header-order" goal="cta_order_click">
       {s.order}
     </CtaLink>
   );
@@ -90,9 +90,11 @@ export function SiteHeader({ lang }: { lang: Lang }) {
 async function AuthLinks() {
   const user = await getCurrentUser();
   const admin = userIsAdmin(user);
+  // ym-hide-content: вебвизор Метрики не записывает содержимое (email в подсказке).
+  // Админка открывается полной загрузкой (<a>, не Link): на её страницах Метрики нет.
   return (
-    <>
-      {admin && <Link href="/admin" className={linkClass}>{t.header.admin}</Link>}
+    <span className="ym-hide-content contents">
+      {admin && <a href="/admin" className={linkClass}>{t.header.admin}</a>}
       {user && <Link href="/orders" className={linkClass}>{t.header.myOrders}</Link>}
       {user && !user.is_anonymous ? (
         <form action="/auth/signout" method="post" className="contents">
@@ -103,6 +105,6 @@ async function AuthLinks() {
       ) : (
         <Link href="/login" className={linkClass}>{t.header.login}</Link>
       )}
-    </>
+    </span>
   );
 }
