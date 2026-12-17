@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { landing } from "@/content/landings";
 import { pageMetadata } from "@/lib/seo";
@@ -17,17 +16,12 @@ export async function generateMetadata({ params }: { params: Promise<{ segment: 
   return pageMetadata("en", `/l/${segment}`, c.metaTitle, c.metaDescription);
 }
 
-// params читаются внутри Suspense: так переход по ссылке остаётся мгновенным (Next.js 16).
-// Все 4 сегмента пререндерятся (generateStaticParams), поэтому в HTML страница целиком.
-export default function Page({ params }: { params: Promise<{ segment: string }> }) {
-  return (
-    <Suspense fallback={<main className="flex-1" />}>
-      <Landing params={params} />
-    </Suspense>
-  );
-}
+// Страница блокирующая: приходит целиком, без заглушки — иначе футер на мгновение
+// оказывается вверху экрана и прыгает вниз (CLS в Lighthouse). Все 4 сегмента
+// пререндерятся (generateStaticParams).
+export const instant = false;
 
-async function Landing({ params }: { params: Promise<{ segment: string }> }) {
+export default async function Page({ params }: { params: Promise<{ segment: string }> }) {
   const { segment } = await params;
   // Только 4 сегмента, остальные адреса — 404 (настоящий статус ставит src/proxy.ts).
   if (!isSegment(segment)) notFound();
