@@ -175,7 +175,7 @@ afterAll(async () => {
 });
 
 // Публичные страницы с английской версией (путь без /en). Дополнять при добавлении страниц.
-const PUBLIC_PATHS = ["/", "/about", "/team", "/contacts", "/l/couples", "/l/parents", "/l/birthday", "/l/partners"];
+const PUBLIC_PATHS = ["/", "/about", "/team", "/contacts", "/l/couples", "/l/parents", "/l/birthday", "/l/partners", "/news"];
 
 // Кириллица в HTML без скриптов и стилей: текст, атрибуты (alt, title, aria-label), метаданные.
 function cyrillicIn(html: string): string[] {
@@ -270,6 +270,20 @@ describe("публичные страницы: RU и EN", () => {
     // внутренние метки (лендинг партнёров → контакты) cookie не перезаписывают
     const internal = await fetch(`${BASE}/contacts?utm_source=kadr_site&utm_medium=landing`, { redirect: "manual" });
     expect(internal.headers.get("set-cookie") ?? "").not.toContain("kadr_utm");
+  });
+
+  it("новости: в разработке черновики видны (RU и EN), RSS отдаётся, незнакомый пост — 404", async () => {
+    const list = await get("/news");
+    expect(list.html).toContain('href="/news/why-kadr"');
+    expect(list.html).toContain("Черновик");
+    const en = await get("/en/news/why-kadr");
+    expect(en.status).toBe(200);
+    expect(cyrillicIn(en.html)).toEqual([]);
+    expect((await get("/news/why-kadr")).html).toContain('data-testid="news-post"');
+    const rss = await fetch(`${BASE}/news/rss.xml`);
+    expect(rss.headers.get("content-type")).toContain("application/rss+xml");
+    expect(await rss.text()).toContain("<rss");
+    expect((await get("/news/no-such-post")).status).toBe(404);
   });
 
   it("несуществующая страница — 404", async () => {
