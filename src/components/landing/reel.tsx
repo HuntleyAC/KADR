@@ -1,7 +1,6 @@
 // Место под демо-видео первого экрана. Когда видео будет — положить файл в public/
 // и указать путь в DEMO_VIDEO_SRC: оно пойдёт зацикленным и без звука.
 // Пока видео нет — лента из кадров-заглушек в рамке киноплёнки (движение — в globals.css, .reel-track).
-import { t } from "@/content";
 
 export const DEMO_VIDEO_SRC: string | null = null;
 
@@ -13,7 +12,7 @@ const FRAMES = [
   "radial-gradient(circle at 60% 40%, #ffd6a0 0 12%, transparent 13%), linear-gradient(180deg, #5a3a2a 0%, #c27a4a 55%, #3a2620 56%)",
 ];
 
-export function HeroReel() {
+export function HeroReel({ labels, label }: { labels: readonly string[]; label: string }) {
   if (DEMO_VIDEO_SRC) {
     return (
       <div className="film-frame overflow-hidden rounded-2xl">
@@ -21,11 +20,10 @@ export function HeroReel() {
       </div>
     );
   }
-  const labels = t.home.hero.reelFrames;
   // Кадры дважды подряд: лента едет на половину длины и бесшовно начинается заново.
   const frames = [...labels, ...labels];
   return (
-    <figure className="film-frame overflow-hidden rounded-2xl" aria-label={t.home.hero.reelLabel} role="img">
+    <figure className="film-frame overflow-hidden rounded-2xl" aria-label={label} role="img">
       <div className="film-perf-edge" />
       <div className="overflow-hidden py-2">
         <div className="reel-track flex w-max gap-2 px-1">

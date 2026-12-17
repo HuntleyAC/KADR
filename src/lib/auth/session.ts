@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isAdminEmail } from "./admin-emails";
@@ -6,11 +7,12 @@ import { ordersOpen } from "@/lib/orders/orders-open";
 
 // Текущий пользователь. getUser() сверяет токен с сервером Supabase,
 // поэтому подделать cookie не получится.
-export async function getCurrentUser() {
+// cache: шапка спрашивает пользователя дважды (меню компьютера и телефона) — один запрос.
+export const getCurrentUser = cache(async () => {
   const supabase = await createClient();
   const { data } = await supabase.auth.getUser();
   return data.user;
-}
+});
 
 // Для страниц клиента: если не вошёл — на /login, затем обратно.
 export async function requireUser(next: string) {

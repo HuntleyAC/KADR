@@ -174,6 +174,54 @@ afterAll(async () => {
   await deleteUsers(userIds);
 });
 
+// Публичные страницы с английской версией (путь без /en). Дополнять при добавлении страниц.
+const PUBLIC_PATHS = ["/"];
+
+// Кириллица в HTML без скриптов и стилей: текст, атрибуты (alt, title, aria-label), метаданные.
+function cyrillicIn(html: string): string[] {
+  const visible = html.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<style[\s\S]*?<\/style>/g, "");
+  return [...visible.matchAll(/[А-Яа-яЁё][^<>"]{0,30}/g)].map((m) => m[0]);
+}
+
+describe("публичные страницы: RU и EN", () => {
+  it.each(PUBLIC_PATHS)("%s — обе версии открываются, у EN свой lang и hreflang, без русских строк", async (path) => {
+    const ru = await get(path);
+    expect(ru.status).toBe(200);
+    expect(ru.html).toContain('<html lang="ru"');
+    const enPath = path === "/" ? "/en" : `/en${path}`;
+    const en = await get(enPath);
+    expect(en.status).toBe(200);
+    expect(en.html).toContain('<html lang="en"');
+    expect(en.html).toMatch(/hrefLang="ru"/);
+    expect(cyrillicIn(en.html), `${enPath}: русские строки`).toEqual([]);
+  });
+
+  it("шапка и футер: разделы, лендинги, блог, переключатель языка", async () => {
+    const r = await get("/");
+    for (const href of ["/about", "/team", "/news", "/contacts", "/l/couples", "/l/parents", "/l/birthday", "/l/partners"]) {
+      expect(r.html).toContain(`href="${href}"`);
+    }
+    expect(r.html).toContain('data-testid="lang-switch"');
+    const en = await get("/en");
+    expect(en.html).toContain('href="/en/l/partners"');
+    expect(en.html).toContain("Order form is in Russian");
+  });
+
+  it("robots.txt закрывает админку, заказы и личные ссылки; sitemap со ссылками на обе версии", async () => {
+    const robots = await get("/robots.txt");
+    for (const p of ["/admin", "/orders", "/o/"]) expect(robots.html).toContain(`Disallow: ${p}`);
+    expect(robots.html).toContain("sitemap.xml");
+    const sitemap = await get("/sitemap.xml");
+    expect(sitemap.status).toBe(200);
+    expect(sitemap.html).toContain('hreflang="en"');
+    expect(sitemap.html).not.toContain("/admin");
+  });
+
+  it("несуществующая страница — 404", async () => {
+    expect((await get("/no-such-page")).status).toBe(404);
+  });
+});
+
 describe("гость", () => {
   it("видит главную с кнопкой «Войти»", async () => {
     const r = await get("/");
