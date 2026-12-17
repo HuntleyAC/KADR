@@ -97,6 +97,11 @@ export const ru = {
     downloadCard: "Скачать визитку",
     cardScan: "Сохранить контакт",
   },
+  landing: {
+    demoBadge: "Демо, не заказ клиента",
+    pricesTitle: "Цены",
+    faqTitle: "Частые вопросы",
+  },
   // Общая 404 (app/global-not-found.tsx) не знает язык адреса — подпись на двух языках.
   notFound: {
     title: "Страница не найдена",

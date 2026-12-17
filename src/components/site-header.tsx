@@ -4,6 +4,7 @@ import { t, texts } from "@/content";
 import { localePath, type Lang } from "@/lib/i18n";
 import { getCurrentUser, userIsAdmin } from "@/lib/auth/session";
 import { LangSwitch } from "@/components/lang-switch";
+import { CtaLink } from "@/components/cta-link";
 
 const headerClass = "relative z-40 border-b border-zinc-800 bg-background/80 backdrop-blur";
 const brandClass = "flex items-baseline gap-1 font-display text-xl font-semibold tracking-wide";
@@ -28,9 +29,9 @@ export function SiteHeader({ lang }: { lang: Lang }) {
   );
   const lang_ = <LangSwitch label={s.switchLang} short={s.switchLangShort} className="rounded-md border border-zinc-700 px-2 py-1 text-xs font-semibold hover:border-accent hover:text-accent" />;
   const order = (
-    <Link href="/orders/new" className="btn btn-primary px-4 py-2 text-sm" data-testid="header-order">
+    <CtaLink href="/orders/new" className="btn btn-primary px-4 py-2 text-sm" testId="header-order">
       {s.order}
-    </Link>
+    </CtaLink>
   );
 
   return (

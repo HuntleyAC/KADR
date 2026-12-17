@@ -97,6 +97,11 @@ export const en: PublicTexts = {
     downloadCard: "Download business card",
     cardScan: "Scan to save contact",
   },
+  landing: {
+    demoBadge: "Demo, not a client order",
+    pricesTitle: "Prices",
+    faqTitle: "FAQ",
+  },
   home: {
     cta: "Order a film",
     seconds: (s: number) => `${s} seconds`,

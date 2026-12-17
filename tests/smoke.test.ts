@@ -175,7 +175,7 @@ afterAll(async () => {
 });
 
 // Публичные страницы с английской версией (путь без /en). Дополнять при добавлении страниц.
-const PUBLIC_PATHS = ["/", "/about", "/team", "/contacts"];
+const PUBLIC_PATHS = ["/", "/about", "/team", "/contacts", "/l/couples", "/l/parents", "/l/birthday", "/l/partners"];
 
 // Кириллица в HTML без скриптов и стилей: текст, атрибуты (alt, title, aria-label), метаданные.
 function cyrillicIn(html: string): string[] {
@@ -241,6 +241,35 @@ describe("публичные страницы: RU и EN", () => {
     const page = await get("/contacts");
     expect(page.html).toContain('data-testid="save-contact"');
     expect(page.html).toContain('href="/api/vcard"');
+  });
+
+  it("лендинги: 4 × 2 языка, у каждого свой заголовок; партнёрам — кнопка на контакты", async () => {
+    const titles = new Set<string>();
+    for (const seg of ["couples", "parents", "birthday", "partners"]) {
+      for (const prefix of ["", "/en"]) {
+        const r = await get(`${prefix}/l/${seg}`);
+        expect(r.status, `${prefix}/l/${seg}`).toBe(200);
+        const title = /data-testid="landing-title"[^>]*>([^<]+)</.exec(r.html)?.[1];
+        expect(title, `${prefix}/l/${seg}: заголовок`).toBeTruthy();
+        titles.add(title!);
+        expect(r.html).toMatch(/Демо, не заказ клиента|Demo, not a client order/);
+      }
+    }
+    expect(titles.size).toBe(8);
+    const ctaHref = (html: string) => /href="([^"]*)"/.exec(/<a[^>]*data-testid="landing-cta"[^>]*>/.exec(html)?.[0] ?? "")?.[1];
+    expect(ctaHref((await get("/l/partners")).html)).toBe("/contacts");
+    expect(ctaHref((await get("/en/l/partners")).html)).toBe("/en/contacts");
+    expect(ctaHref((await get("/l/couples")).html)).toBe("/orders/new");
+  });
+
+  it("незнакомый лендинг — 404; UTM из ссылки запоминаются в cookie kadr_utm", async () => {
+    expect((await get("/l/unknown")).status).toBe(404);
+    expect((await get("/en/l/unknown")).status).toBe(404);
+    const r = await fetch(`${BASE}/l/couples?utm_source=instagram&utm_medium=bio&utm_campaign=dec`, { redirect: "manual" });
+    expect(r.headers.get("set-cookie")).toContain("kadr_utm=utm_source%3Dinstagram%26utm_medium%3Dbio%26utm_campaign%3Ddec");
+    // внутренние метки (лендинг партнёров → контакты) cookie не перезаписывают
+    const internal = await fetch(`${BASE}/contacts?utm_source=kadr_site&utm_medium=landing`, { redirect: "manual" });
+    expect(internal.headers.get("set-cookie") ?? "").not.toContain("kadr_utm");
   });
 
   it("несуществующая страница — 404", async () => {

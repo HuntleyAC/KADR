@@ -1,10 +1,11 @@
 import type { MetadataRoute } from "next";
 import { localePath } from "@/lib/i18n";
 import { siteConfig } from "@/lib/site-config";
+import { SEGMENTS } from "@/lib/segments";
 
 // Публичные страницы на двух языках, у каждой — ссылки на обе версии (hreflang).
 export function publicPaths(): string[] {
-  return ["/", "/about", "/team", "/contacts"];
+  return ["/", "/about", "/team", "/contacts", ...SEGMENTS.map((s) => `/l/${s}`)];
 }
 
 export default function sitemap(): MetadataRoute.Sitemap {

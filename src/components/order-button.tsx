@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { CtaLink } from "@/components/cta-link";
 import { texts } from "@/content";
 import type { Lang } from "@/lib/i18n";
 import { telegramUrl } from "@/lib/site-config";
@@ -8,17 +8,19 @@ import { telegramUrl } from "@/lib/site-config";
 export function OrderButton({
   lang,
   testId,
+  label,
   className = "btn btn-primary btn-lg btn-cta",
 }: {
   lang: Lang;
   testId?: string;
+  label?: string;
   className?: string;
 }) {
   const s = texts(lang).site;
   const button = (
-    <Link href="/orders/new" className={className} data-testid={testId}>
-      {s.nav.order}
-    </Link>
+    <CtaLink href="/orders/new" className={className} testId={testId}>
+      {label ?? s.nav.order}
+    </CtaLink>
   );
   if (lang === "ru") return button;
   return (

@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { texts } from "@/content";
 import type { Lang } from "@/lib/i18n";
 import { OrderButton } from "@/components/order-button";
+import { Faq } from "@/components/faq";
 import { formatKzt, scenesFor } from "@/lib/orders/format";
 import { getPrices, getPublicSettings } from "@/lib/orders/queries";
 import { FilmDivider, Reveal } from "@/components/reveal";
@@ -15,7 +16,6 @@ import {
   HomeIcon,
   PenPhotoIcon,
   PlayIcon,
-  PlusIcon,
   RingsIcon,
   SparkleIcon,
 } from "@/components/landing/icons";
@@ -161,18 +161,6 @@ export function HomePage({ lang }: { lang: Lang }) {
   );
 }
 
-// Вопрос-ответ: раскрывается без JS (details/summary).
-function Faq({ q, children }: { q: string; children: React.ReactNode }) {
-  return (
-    <details className="card group px-5 py-4">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium [&::-webkit-details-marker]:hidden">
-        {q}
-        <PlusIcon className="size-5 shrink-0 text-accent transition-transform group-open:rotate-45" />
-      </summary>
-      <p className="pt-3 leading-7 text-zinc-400">{children}</p>
-    </details>
-  );
-}
 
 async function FromPrice({ lang }: { lang: Lang }) {
   const h = texts(lang).home;
